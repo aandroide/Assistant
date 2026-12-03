@@ -14,7 +14,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q S4MeAssistant_v1.zip -d src
       - name: Numero di versione
         shell: bash
         env:
@@ -33,7 +32,7 @@ jobs:
           VN="1.0.$N-sviluppo"
           echo "VC=$((4000 + N))" >> "$GITHUB_ENV"
           echo "VN=$VN" >> "$GITHUB_ENV"
-          sed -i "s/VERSION = \"[^\"]*\"/VERSION = \"$VN\"/" src/S4MeAssistant/app/src/main/java/com/s4me/assistant/AssistantService.java
+          sed -i "s/VERSION = \"[^\"]*\"/VERSION = \"$VN\"/" S4MeAssistant/app/src/main/java/com/s4me/assistant/AssistantService.java
           echo "Versione $VN"
       - uses: actions/setup-java@v4
         with:
@@ -58,16 +57,16 @@ jobs:
           fi
       - name: Compila l'APK non firmato
         shell: bash
-        working-directory: src/S4MeAssistant
-        run: gradle assembleRelease --no-daemon -Pvc=$VC -Pvn=$VN 2>&1 | tee ../../build.log
+        working-directory: S4MeAssistant
+        run: gradle assembleRelease --no-daemon -Pvc=$VC -Pvn=$VN 2>&1 | tee ../build.log
       - name: Allinea e firma con apksigner
         run: |
-          UNSIGNED=$(ls src/S4MeAssistant/app/build/outputs/apk/release/*.apk | head -1)
+          UNSIGNED=$(ls S4MeAssistant/app/build/outputs/apk/release/*.apk | head -1)
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           if [ -n "$S4ME_KEYSTORE" ]; then
             KS="$S4ME_KEYSTORE"; AL="$S4ME_KEY_ALIAS"; SP="$S4ME_STORE_PASS"; KP="$S4ME_KEY_PASS"
           else
-            KS=src/S4MeAssistant/app/test.keystore; AL=provas4me; SP=provas4me; KP=provas4me
+            KS=S4MeAssistant/app/test.keystore; AL=provas4me; SP=provas4me; KP=provas4me
           fi
           $BT/zipalign -f -p 4 "$UNSIGNED" aligned.apk
           $BT/apksigner sign --ks "$KS" --ks-key-alias "$AL" --ks-pass pass:"$SP" --key-pass pass:"$KP" --out S4MeAssistant.apk aligned.apk
