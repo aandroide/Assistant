@@ -10,36 +10,87 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-master
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Estrai il progetto dallo zip
-        run: unzip -q S4MeAssistant_v1.zip -d src
-
+      - run: unzip -q S4MeAssistant_v1.zip -d src
+      - name: Numero di versione
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # si riparte dall'ultima versione pubblicata da master (release latest)
+          HAS=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[]|select(.tag_name=="latest")|.assets[]|select(.name=="update.json")]|length' | head -1)
+          LAST=0
+          if [ "${HAS:-0}" != "0" ]; then
+            gh release download latest -R "$GITHUB_REPOSITORY" -p update.json -O "$RUNNER_TEMP/last.json"
+            LAST=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['versionCode']-4000)" "$RUNNER_TEMP/last.json")
+          fi
+          N=$((LAST + 1))
+          VN="1.0.$N"
+          echo "VC=$((4000 + N))" >> "$GITHUB_ENV"
+          echo "VN=$VN" >> "$GITHUB_ENV"
+          sed -i "s/VERSION = \"[^\"]*\"/VERSION = \"$VN\"/" src/S4MeAssistant/app/src/main/java/com/s4me/assistant/AssistantService.java
+          echo "Versione $VN"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.2
-
-      - name: Compila l'APK
+      - name: Chiave di firma
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "S4ME_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "S4ME_STORE_PASS=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "S4ME_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "S4ME_KEY_PASS=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "Firma con la chiave dei secret"
+          else
+            echo "Mancano i secret della chiave di firma"; exit 1
+          fi
+      - name: Compila l'APK non firmato
+        shell: bash
         working-directory: src/S4MeAssistant
-        run: gradle assembleDebug --no-daemon
-
-      - name: Rinomina l'APK
-        run: cp src/S4MeAssistant/app/build/outputs/apk/debug/app-debug.apk S4MeAssistant.apk
-
+        run: gradle assembleRelease --no-daemon -Pvc=$VC -Pvn=$VN 2>&1 | tee ../../build.log
+      - name: Allinea e firma con apksigner
+        run: |
+          UNSIGNED=$(ls src/S4MeAssistant/app/build/outputs/apk/release/*.apk | head -1)
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          KS="$S4ME_KEYSTORE"; AL="$S4ME_KEY_ALIAS"; SP="$S4ME_STORE_PASS"; KP="$S4ME_KEY_PASS"
+          $BT/zipalign -f -p 4 "$UNSIGNED" aligned.apk
+          $BT/apksigner sign --ks "$KS" --ks-key-alias "$AL" --ks-pass pass:"$SP" --key-pass pass:"$KP" --out S4MeAssistant.apk aligned.apk
+          $BT/apksigner verify --verbose --print-certs S4MeAssistant.apk | head -12 | tee firma.log
+      - name: Manifest di aggiornamento
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, os
+          data = open("S4MeAssistant.apk", "rb").read()
+          m = {
+            "schema": 1,
+            "applicationId": "com.s4me.assistant",
+            "versionName": os.environ["VN"],
+            "versionCode": int(os.environ["VC"]),
+            "minSdk": 21,
+            "apks": {"universal": {"name": "S4MeAssistant.apk", "size": len(data),
+                                    "sha256": hashlib.sha256(data).hexdigest()}}
+          }
+          json.dump(m, open("update.json", "w"), indent=2)
+          print(open("update.json").read())
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: S4MeAssistant
           path: S4MeAssistant.apk
-
       - name: Salva l'APK nella cartella apk del repository
         run: |
           mkdir -p apk
@@ -47,15 +98,21 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add apk/S4MeAssistant.apk
-          git commit -m "APK aggiornato" || echo "Nessuna modifica da salvare"
+          git commit -m "APK $VN" || echo "Nessuna modifica da salvare"
           git push
-
-      - name: Pubblica l'APK nella release
+      - name: Pubblica la release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest S4MeAssistant.apk \
-            --title "S4Me Assistant" \
-            --notes "Ultima versione di S4Me Assistant. Un unico APK per telefoni a 32 e 64 bit." \
-            --target "${{ github.sha }}" --latest
+          NOTE="Versione $VN. Un unico APK per telefoni, TV e box."
+          for i in 1 2 3 4 5 6; do
+            if gh release view latest >/dev/null 2>&1; then
+              gh release upload latest S4MeAssistant.apk update.json --clobber \
+                && gh release edit latest --title "S4Me Assistant $VN" --notes "$NOTE" --draft=false --prerelease=false --latest && exit 0
+            else
+              gh release create latest S4MeAssistant.apk update.json --title "S4Me Assistant $VN" \
+                --notes "$NOTE" --target "$GITHUB_SHA" --latest && exit 0
+            fi
+            sleep 20
+          done
+          exit 1

@@ -15,6 +15,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: unzip -q S4MeAssistant_v1.zip -d src
+      - name: Numero di versione
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # si riparte dall'ultima versione pubblicata da master (release latest)
+          HAS=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[]|select(.tag_name=="latest")|.assets[]|select(.name=="update.json")]|length' | head -1)
+          LAST=0
+          if [ "${HAS:-0}" != "0" ]; then
+            gh release download latest -R "$GITHUB_REPOSITORY" -p update.json -O "$RUNNER_TEMP/last.json"
+            LAST=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['versionCode']-4000)" "$RUNNER_TEMP/last.json")
+          fi
+          # stesso versionCode di master: si installa sopra, e la versione master successiva la sostituisce
+          if [ "$LAST" -lt 1 ]; then echo "Prima va pubblicata la versione master"; exit 1; fi
+          N=$LAST
+          VN="1.0.$N-sviluppo"
+          echo "VC=$((4000 + N))" >> "$GITHUB_ENV"
+          echo "VN=$VN" >> "$GITHUB_ENV"
+          sed -i "s/VERSION = \"[^\"]*\"/VERSION = \"$VN\"/" src/S4MeAssistant/app/src/main/java/com/s4me/assistant/AssistantService.java
+          echo "Versione $VN"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,11 +57,9 @@ jobs:
             echo "Firma con la chiave di prova"
           fi
       - name: Compila l'APK non firmato
+        shell: bash
         working-directory: src/S4MeAssistant
-        run: |
-          VC=$((3100 + ${{ github.run_number }}))
-          gradle assembleRelease --no-daemon -Pvc=$VC -Pvn=1.5.${{ github.run_number }} 2>&1 | tee ../../build.log
-          exit ${PIPESTATUS[0]}
+        run: gradle assembleRelease --no-daemon -Pvc=$VC -Pvn=$VN 2>&1 | tee ../../build.log
       - name: Allinea e firma con apksigner
         run: |
           UNSIGNED=$(ls src/S4MeAssistant/app/build/outputs/apk/release/*.apk | head -1)
@@ -57,13 +75,13 @@ jobs:
       - name: Manifest di aggiornamento
         run: |
           python3 - <<'PY'
-          import json, hashlib
+          import json, hashlib, os
           data = open("S4MeAssistant.apk", "rb").read()
           m = {
             "schema": 1,
             "applicationId": "com.s4me.assistant",
-            "versionName": "1.5.${{ github.run_number }}",
-            "versionCode": 3100 + ${{ github.run_number }},
+            "versionName": os.environ["VN"],
+            "versionCode": int(os.environ["VC"]),
             "minSdk": 21,
             "apks": {"universal": {"name": "S4MeAssistant.apk", "size": len(data),
                                     "sha256": hashlib.sha256(data).hexdigest()}}
