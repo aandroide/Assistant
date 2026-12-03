@@ -1,0 +1,7 @@
+# file generati dalla build
+.gradle/
+build/
+local.properties
+*.apk
+!apk/S4MeAssistant.apk
+*.log
