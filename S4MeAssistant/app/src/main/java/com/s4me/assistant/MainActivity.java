@@ -20,6 +20,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
 import android.widget.Button;
 import android.widget.ScrollView;
 import android.widget.PopupMenu;
@@ -399,6 +402,24 @@ public class MainActivity extends Activity {
                 leftScroll.smoothScrollTo(0, browserCard.getTop());
             }
         });
+    }
+
+    /**
+     * Telecomando sul riquadro del browser: il tasto OK arriva alla pagina come Invio, che non
+     * spunta le caselle. La casella di Cloudflare si spunta con la barra spaziatrice, quindi
+     * qui OK viene passato come Spazio.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if ((k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+                || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_A)
+                && container != null && container.hasFocus()) {
+            return super.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(),
+                    e.getAction(), KeyEvent.KEYCODE_SPACE, e.getRepeatCount(), 0,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, e.getFlags(), InputDevice.SOURCE_KEYBOARD));
+        }
+        return super.dispatchKeyEvent(e);
     }
 
     @Override
