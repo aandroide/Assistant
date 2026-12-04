@@ -65,19 +65,77 @@ public class Ipv4Proxy {
         return true;
     }
 
-    private static Socket connect(String host, int p) throws IOException {
-        long d0 = System.currentTimeMillis();
-        InetAddress[] all = InetAddress.getAllByName(host);
-        long dns = System.currentTimeMillis() - d0;
-        if (dns > 200) WebHolder.trace("proxy dns " + host + " lento: " + dns + "ms");
-        InetAddress pick = null;
-        for (InetAddress a : all) {
-            if (a instanceof Inet4Address) {
-                pick = a;
-                break;
+    /** Indirizzi avuti dal DNS cifrato: host -> {indirizzo, scadenza in ms} */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object[]> DOH_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** Servizi DNS cifrati (risposta JSON), contattati per indirizzo IP: il DNS del provider non li tocca */
+    private static final String[] DOH_SERVERS = {
+            "https://1.1.1.1/dns-query", "https://8.8.8.8/resolve"};
+
+    /**
+     * Indirizzo IPv4 dal DNS cifrato (DoH), come fa S4Me in Kodi. Alcuni provider bloccano dei siti
+     * rispondendo dal loro DNS con l'indirizzo di una pagina di blocco: la WebView riceveva un
+     * certificato sbagliato e la pagina non si apriva. Ritorna null se il DoH non risponde.
+     */
+    private static InetAddress doh(String host) {
+        if (host.indexOf('.') < 0 || host.matches("[0-9.]+") || host.indexOf(':') >= 0) return null;
+        Object[] c = DOH_CACHE.get(host);
+        if (c != null && (Long) c[1] > System.currentTimeMillis()) return (InetAddress) c[0];
+        for (String server : DOH_SERVERS) {
+            java.net.HttpURLConnection con = null;
+            try {
+                long t0 = System.currentTimeMillis();
+                java.net.URL u = new java.net.URL(server + "?type=A&name="
+                        + java.net.URLEncoder.encode(host, "UTF-8"));
+                con = (java.net.HttpURLConnection) u.openConnection(java.net.Proxy.NO_PROXY);
+                con.setConnectTimeout(3000);
+                con.setReadTimeout(3000);
+                con.setRequestProperty("Accept", "application/dns-json");
+                if (con.getResponseCode() != 200) continue;
+                InputStream in = con.getInputStream();
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] b = new byte[4096];
+                int n;
+                while ((n = in.read(b)) > 0) buf.write(b, 0, n);
+                org.json.JSONArray ans = new org.json.JSONObject(buf.toString("UTF-8")).optJSONArray("Answer");
+                if (ans == null) return null;
+                for (int i = 0; i < ans.length(); i++) {
+                    org.json.JSONObject a = ans.getJSONObject(i);
+                    if (a.optInt("type") != 1) continue;
+                    String ip = a.optString("data");
+                    if (!ip.matches("[0-9]{1,3}([.][0-9]{1,3}){3}")) continue;
+                    long ttl = Math.max(60, Math.min(600, a.optLong("TTL", 300)));
+                    InetAddress addr = InetAddress.getByName(ip);
+                    DOH_CACHE.put(host, new Object[]{addr, System.currentTimeMillis() + ttl * 1000});
+                    WebHolder.trace("proxy doh " + host + " = " + ip + " in " + (System.currentTimeMillis() - t0) + "ms");
+                    return addr;
+                }
+                return null;
+            } catch (Exception e) {
+                WebHolder.trace("proxy doh " + host + " non riuscito: " + e.getMessage());
+            } finally {
+                if (con != null) con.disconnect();
             }
         }
-        if (pick == null) pick = all[0];
+        return null;
+    }
+
+    private static Socket connect(String host, int p) throws IOException {
+        InetAddress pick = doh(host);
+        if (pick == null) {
+            // DoH non disponibile: DNS di sistema, preferendo IPv4
+            long d0 = System.currentTimeMillis();
+            InetAddress[] all = InetAddress.getAllByName(host);
+            long dns = System.currentTimeMillis() - d0;
+            if (dns > 200) WebHolder.trace("proxy dns " + host + " lento: " + dns + "ms");
+            for (InetAddress a : all) {
+                if (a instanceof Inet4Address) {
+                    pick = a;
+                    break;
+                }
+            }
+            if (pick == null) pick = all[0];
+        }
         Socket s = new Socket();
         long t0 = System.currentTimeMillis();
         try {
