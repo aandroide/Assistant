@@ -95,6 +95,29 @@ public class WebHolder {
     /** True se la pagina sa avvisare da sola: allora non serve chiederglielo di continuo */
     public static volatile boolean cfPush = false;
 
+    /**
+     * Posizione del riquadro della verifica nella pagina, in pixel CSS: "sinistra,alto,larghezza,altezza,larghezzaPagina".
+     * Cerca il riquadro di challenges.cloudflare.com (anche dentro shadow DOM aperti); se e in uno shadow DOM
+     * chiuso usa il contenitore del campo nascosto della risposta. Solo lettura: non tocca la verifica.
+     */
+    static final String CHECKBOX_JS = "(function(){"
+            + "function big(e){var r=e.getBoundingClientRect();return r.width>=120&&r.height>=40;}"
+            + "function find(root){var f=root.querySelectorAll('iframe');"
+            + "for(var i=0;i<f.length;i++){if((f[i].src||'').indexOf('challenges.cloudflare.com')>=0&&big(f[i]))return f[i];}"
+            + "var a=root.querySelectorAll('*');for(var j=0;j<a.length;j++){if(a[j].shadowRoot){var x=find(a[j].shadowRoot);if(x)return x;}}"
+            + "return null;}"
+            + "var el=find(document);"
+            + "if(!el){var inp=document.querySelector('input[name=\"cf-turnstile-response\"],input[id^=\"cf-chl-widget\"]');"
+            + "var p=inp?inp.parentElement:null;while(p&&p!==document.body&&!big(p))p=p.parentElement;"
+            + "if(p&&p!==document.body)el=p;}"
+            + "if(!el)return '';var r=el.getBoundingClientRect();"
+            + "return [r.left,r.top,r.width,r.height,window.innerWidth].join(',');})()";
+
+    /** La WebView in uso (null se non ancora creata) */
+    public static WebView view() {
+        return webView;
+    }
+
     private static void addCfListener(WebView w) {
         try {
             boolean msg = false;
