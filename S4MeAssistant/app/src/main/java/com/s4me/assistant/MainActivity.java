@@ -21,14 +21,16 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.InputDevice;
-import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.ViewTreeObserver;
 import android.widget.Button;
 import android.widget.ScrollView;
 import android.widget.PopupMenu;
 import android.view.MenuItem;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -254,7 +256,7 @@ public class MainActivity extends Activity {
         c5.setPadding(dp(12), dp(12), dp(12), dp(12));
         c5.addView(text("VERIFICA CLOUDFLARE", 12, C_MUTED, true));
         c5.addView(text("Il riquadro resta nero se non ci sono verifiche in corso", 12, C_MUTED, false));
-        container = new FrameLayout(this);
+        container = browserBox();
         container.setBackgroundColor(Color.BLACK);
         c5.addView(container);
         browserCard = c5;
@@ -405,21 +407,121 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Telecomando sul riquadro del browser: il tasto OK arriva alla pagina come Invio, che non
-     * spunta le caselle. La casella di Cloudflare si spunta con la barra spaziatrice, quindi
-     * qui OK viene passato come Spazio.
+     * Telecomando o tastiera sul riquadro del browser. La casella di Cloudflare sta in un riquadro
+     * di un altro sito e i tasti non la raggiungono: le frecce muovono un puntatore e OK tocca il
+     * punto indicato, come farebbe un dito. Con Indietro, o spingendo il puntatore oltre il bordo
+     * sinistro o superiore, si torna ai pulsanti.
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (container == null || !container.hasFocus()) return super.dispatchKeyEvent(e);
         int k = e.getKeyCode();
-        if ((k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
-                || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_A)
-                && container != null && container.hasFocus()) {
-            return super.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(),
-                    e.getAction(), KeyEvent.KEYCODE_SPACE, e.getRepeatCount(), 0,
-                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, e.getFlags(), InputDevice.SOURCE_KEYBOARD));
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        boolean first = down && e.getRepeatCount() == 0;
+        boolean arrow = k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT
+                || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN;
+        boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+                || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_SPACE
+                || k == KeyEvent.KEYCODE_BUTTON_A;
+        boolean back = k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE;
+        if (!arrow && !ok && !back) return super.dispatchKeyEvent(e);
+        onUserInteraction();
+        if (back) {
+            if (!down) leaveBrowser();
+            return true;
         }
-        return super.dispatchKeyEvent(e);
+        placeCursor();
+        if (ok) {
+            if (first) tapAtCursor();
+        } else if (down) {
+            float step = dp(12) * (1 + Math.min(e.getRepeatCount(), 8) / 3f);
+            boolean atLeft = cursorX <= 0, atTop = cursorY <= 0;
+            if (k == KeyEvent.KEYCODE_DPAD_LEFT) cursorX -= step;
+            if (k == KeyEvent.KEYCODE_DPAD_RIGHT) cursorX += step;
+            if (k == KeyEvent.KEYCODE_DPAD_UP) cursorY -= step;
+            if (k == KeyEvent.KEYCODE_DPAD_DOWN) cursorY += step;
+            // un tasto tenuto premuto si ferma al bordo: per uscire serve una nuova pressione
+            if (first && ((k == KeyEvent.KEYCODE_DPAD_LEFT && atLeft)
+                    || (k == KeyEvent.KEYCODE_DPAD_UP && atTop))) {
+                leaveBrowser();
+                return true;
+            }
+            placeCursor();
+            container.invalidate();
+        }
+        return true;
+    }
+
+    /** Posizione del puntatore nel riquadro (-1 = non ancora messo) */
+    private float cursorX = -1, cursorY = -1;
+
+    private void placeCursor() {
+        int w = container.getWidth(), h = container.getHeight();
+        if (cursorX == -1 && cursorY == -1) {
+            cursorX = w / 2f;
+            cursorY = h / 2f;
+        }
+        cursorX = Math.max(0, Math.min(cursorX, w - 1));
+        cursorY = Math.max(0, Math.min(cursorY, h - 1));
+    }
+
+    private void leaveBrowser() {
+        toggleBtn.requestFocus();
+        container.invalidate();
+    }
+
+    private void tapAtCursor() {
+        final float x = cursorX, y = cursorY;
+        final long t = android.os.SystemClock.uptimeMillis();
+        sendTouch(t, t, MotionEvent.ACTION_DOWN, x, y);
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                sendTouch(t, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y);
+            }
+        }, 90);
+    }
+
+    private void sendTouch(long downTime, long time, int action, float x, float y) {
+        MotionEvent m = MotionEvent.obtain(downTime, time, action, x, y, 0);
+        m.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        container.dispatchTouchEvent(m);
+        m.recycle();
+    }
+
+    /** Riquadro del browser che disegna sopra la pagina il puntatore del telecomando. */
+    private FrameLayout browserBox() {
+        final FrameLayout box = new FrameLayout(this) {
+            @Override
+            protected void dispatchDraw(Canvas c) {
+                super.dispatchDraw(c);
+                // con il tocco non serve: compare solo quando si usano i tasti
+                if (!hasFocus() || isInTouchMode()) return;
+                placeCursor();
+                float u = dp(1f);
+                Path arrow = new Path();
+                arrow.moveTo(cursorX, cursorY);
+                arrow.lineTo(cursorX, cursorY + 22 * u);
+                arrow.lineTo(cursorX + 6 * u, cursorY + 17 * u);
+                arrow.lineTo(cursorX + 16 * u, cursorY + 16 * u);
+                arrow.close();
+                Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+                pt.setColor(Color.WHITE);
+                c.drawPath(arrow, pt);
+                pt.setStyle(Paint.Style.STROKE);
+                pt.setStrokeWidth(2 * u);
+                pt.setColor(C_BLUE);
+                c.drawPath(arrow, pt);
+            }
+        };
+        box.getViewTreeObserver().addOnGlobalFocusChangeListener(
+                new ViewTreeObserver.OnGlobalFocusChangeListener() {
+                    @Override
+                    public void onGlobalFocusChanged(View before, View now) {
+                        box.invalidate();
+                    }
+                });
+        return box;
     }
 
     @Override
