@@ -13,7 +13,6 @@ import android.provider.Settings;
 
 import androidx.core.content.FileProvider;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -35,6 +34,10 @@ public class Updater {
     public static final String REPO = "aandroide/Assistant";
     /** Tag della release da controllare: quella pubblicata dal ramo master. */
     public static final String TAG = "latest";
+    /** Il CHANGELOG del ramo master: la release latest si compila da master insieme alla sua voce. */
+    /** Indirizzo dei file della release latest */
+    private static final String RELEASE = "https://github.com/" + REPO + "/releases/download/" + TAG + "/";
+    private static final String CHANGELOG ="https://raw.githubusercontent.com/" + REPO + "/master/CHANGELOG.md";
     private static final long CHECK_INTERVAL = 30 * 60 * 1000L;
 
     public static class Info {
@@ -45,6 +48,8 @@ public class Updater {
         public String apkUrl;
         public long size;
         public String sha256;
+        /** Novita dal CHANGELOG, dalla versione installata (esclusa) a questa; vuoto se non lette. */
+        public String changes = "";
     }
 
     public interface Progress {
@@ -89,14 +94,11 @@ public class Updater {
 
     /** Ritorna le informazioni sulla nuova versione, oppure null se non ce ne sono. */
     public static Info check(Context c) throws Exception {
-        String api = "https://api.github.com/repos/" + REPO + "/releases/tags/" + TAG;
-        JSONObject rel = new JSONObject(text(api, 1024 * 1024, "application/vnd.github+json"));
+        // update.json si scarica direttamente dalla release: l'API di GitHub senza accesso
+        // risponde 403 dopo 60 richieste all'ora dallo stesso indirizzo (piu dispositivi in casa)
+        JSONObject m = new JSONObject(text(RELEASE + "update.json", 64 * 1024, "application/octet-stream"));
         c.getSharedPreferences("s4me", Context.MODE_PRIVATE).edit()
                 .putLong("update_checked", System.currentTimeMillis()).apply();
-        JSONArray assets = rel.getJSONArray("assets");
-        String manifestUrl = assetUrl(assets, "update.json");
-        if (manifestUrl == null) return null;
-        JSONObject m = new JSONObject(text(manifestUrl, 64 * 1024, "application/octet-stream"));
         if (!"com.s4me.assistant".equals(m.optString("applicationId"))) return null;
         JSONObject apks = m.getJSONObject("apks");
         JSONObject chosen = null;
@@ -116,24 +118,47 @@ public class Updater {
         i.apkName = chosen.getString("name");
         i.size = chosen.getLong("size");
         i.sha256 = chosen.getString("sha256").toLowerCase();
-        i.apkUrl = assetUrl(assets, i.apkName);
-        if (i.apkUrl == null) return null;
+        if (!i.apkName.matches("[A-Za-z0-9._-]+\\.apk")) throw new UpdateException("Nome del file non valido");
+        i.apkUrl = RELEASE + i.apkName;
         if (i.size <= 0 || i.size > 400L * 1024 * 1024) throw new UpdateException("Dimensione non valida");
         if (i.versionCode <= installedCode(c) || i.minSdk > Build.VERSION.SDK_INT) return null;
+        try {
+            i.changes = changesSince(installedCode(c), i.versionCode);
+        } catch (Exception e) {
+            i.changes = "";
+        }
         return i;
     }
 
-    private static String assetUrl(JSONArray assets, String name) throws Exception {
-        String prefix = "https://github.com/" + REPO + "/releases/download/" + TAG + "/";
-        for (int k = 0; k < assets.length(); k++) {
-            JSONObject a = assets.getJSONObject(k);
-            if (name.equals(a.optString("name")) && "uploaded".equals(a.optString("state"))) {
-                String u = a.getString("browser_download_url");
-                if (!u.equals(prefix + name)) throw new UpdateException("Indirizzo non valido");
-                return u;
+    /**
+     * Le voci del CHANGELOG delle versioni dopo quella installata, fino alla nuova compresa,
+     * dalla piu recente. Le versioni sono 1.0.N con versionCode 4000 + N.
+     */
+    static String changesSince(int installed, int latest) throws Exception {
+        String md = text(CHANGELOG, 256 * 1024, "text/plain");
+        StringBuilder out = new StringBuilder();
+        boolean take = false;
+        for (String line : md.split("\n")) {
+            String l = line.trim();
+            if (l.startsWith("## ")) {
+                String v = l.substring(3).trim();
+                int code = -1;
+                if (v.startsWith("1.0.")) {
+                    try {
+                        code = 4000 + Integer.parseInt(v.substring(4));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                take = code > installed && code <= latest;
+                if (take) {
+                    if (out.length() > 0) out.append("\n");
+                    out.append("Versione ").append(v).append("\n");
+                }
+            } else if (take && l.length() > 0) {
+                out.append(l.startsWith("- ") ? "• " + l.substring(2) : l).append("\n");
             }
         }
-        return null;
+        return out.toString().trim();
     }
 
     private static HttpURLConnection open(String url, String accept) throws Exception {

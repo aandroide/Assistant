@@ -58,7 +58,14 @@ public class MainActivity extends Activity {
     private Button toggleBtn, batteryBtn, updateBtn;
     private View batteryDot;
     private View batteryCard, updateCard, overlayCard;
-    private volatile String updateLine = "";
+    /** Stato dell'aggiornamento, mostrato nella scheda e letto da Kodi con /ping */
+    public static volatile String updateLine = "";
+    /** Kodi ha chiesto l'aggiornamento (/update): parte appena la schermata e davanti e libera */
+    public static volatile boolean updateRequested = false;
+    /** Aggiornamento trovato durante una verifica: la domanda si fa quando l'app e libera */
+    private Updater.Info deferred;
+    /** L'installazione aspetta il permesso: si riprende al ritorno nell'app */
+    private boolean installNeedsPermission = false;
     private volatile boolean updateBusy = false;
     private Updater.Info pendingInfo;
     private File pendingApk;
@@ -390,6 +397,20 @@ public class MainActivity extends Activity {
             int n = Solver.pending();
             if (n > 0 && lastPending == 0) showBrowserIfWorking();
             lastPending = n;
+            if (n == 0 && !Solver.shownByVerification() && !updateBusy) {
+                if (updateRequested) {
+                    updateRequested = false;
+                    if (pendingApk != null) installPending();
+                    else checkUpdate(false, true);
+                } else if (deferred != null && pendingApk == null) {
+                    Updater.Info d = deferred;
+                    deferred = null;
+                    if (promptedCode != d.versionCode) {
+                        promptedCode = d.versionCode;
+                        askInstall(d);
+                    }
+                }
+            }
             handler.postDelayed(this, 500);
         }
     };
@@ -549,7 +570,9 @@ public class MainActivity extends Activity {
             waitingPermission = null;
             downloadAndInstall(w);
         }
-        if (pendingApk != null && Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) {
+        if (pendingApk != null && installNeedsPermission
+                && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
+            installNeedsPermission = false;
             installPending();
         }
     }
@@ -691,6 +714,14 @@ public class MainActivity extends Activity {
     }
 
     private void checkUpdate(final boolean manual) {
+        checkUpdate(manual, false);
+    }
+
+    /**
+     * Controlla se c'e una nuova versione. Con direct (chiesto da Kodi) la scarica e la installa
+     * subito, senza domanda. Durante una verifica la domanda automatica si rimanda.
+     */
+    private void checkUpdate(final boolean manual, final boolean direct) {
         if (updateBusy) {
             if (manual) Toast.makeText(this, "Controllo già in corso, riprova tra poco",
                     Toast.LENGTH_SHORT).show();
@@ -713,12 +744,24 @@ public class MainActivity extends Activity {
                                 refresh();
                                 if (manual) showUpdateResult("Hai già la versione più recente ("
                                         + Updater.installedName(MainActivity.this) + ").");
+                                // aperta da Kodi per l'aggiornamento: torna davanti Kodi
+                                if (direct) moveTaskToBack(true);
                             } else {
                                 updateLine = "Aggiornamenti: disponibile la " + info.versionName;
                                 refresh();
-                                if (manual || promptedCode != info.versionCode) {
+                                if (direct) {
+                                    promptedCode = info.versionCode;
+                                    startInstall(info);
+                                } else if (manual) {
                                     promptedCode = info.versionCode;
                                     askInstall(info);
+                                } else if (promptedCode != info.versionCode) {
+                                    if (Solver.pending() > 0 || Solver.shownByVerification()) {
+                                        deferred = info;
+                                    } else {
+                                        promptedCode = info.versionCode;
+                                        askInstall(info);
+                                    }
                                 }
                             }
                         }
@@ -728,9 +771,11 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             updateBusy = false;
-                            updateLine = manual ? "Aggiornamenti: controllo non riuscito (" + e.getMessage() + ")" : "";
+                            updateLine = manual || direct
+                                    ? "Aggiornamenti: controllo non riuscito (" + e.getMessage() + ")" : "";
                             refresh();
                             if (manual) showUpdateResult("Controllo non riuscito: " + e.getMessage());
+                            if (direct) moveTaskToBack(true);
                         }
                     });
                 }
@@ -749,27 +794,39 @@ public class MainActivity extends Activity {
     }
 
     private void askInstall(final Updater.Info info) {
+        if (isFinishing()) return;
+        String msg = "Scaricare e installare l'aggiornamento di S4Me Assistant?";
+        if (info.changes != null && info.changes.length() > 0) {
+            msg += "\n\nNovità\n\n" + info.changes;
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Nuova versione " + info.versionName)
-                .setMessage("Scaricare e installare l'aggiornamento di S4Me Assistant?")
+                .setMessage(msg)
                 .setPositiveButton("Installa", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int w) {
-                        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-                            // il permesso si chiede prima del download, poi si riparte da solo
-                            waitingPermission = info;
-                            Toast.makeText(MainActivity.this,
-                                    "Consenti a S4Me Assistant di installare app, poi torna qui",
-                                    Toast.LENGTH_LONG).show();
-                            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:" + getPackageName())));
-                        } else {
-                            downloadAndInstall(info);
-                        }
+                        startInstall(info);
                     }
                 })
                 .setNegativeButton("Dopo", null)
                 .show();
+    }
+
+    /** Scarica e installa, chiedendo prima il permesso di installare app se manca. */
+    private void startInstall(Updater.Info info) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            // il permesso si chiede prima del download, poi si riparte da solo
+            waitingPermission = info;
+            updateLine = "Aggiornamenti: consenti a S4Me Assistant di installare app";
+            refresh();
+            Toast.makeText(MainActivity.this,
+                    "Consenti a S4Me Assistant di installare app, poi torna qui",
+                    Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
+        } else {
+            downloadAndInstall(info);
+        }
     }
 
     private void downloadAndInstall(final Updater.Info info) {
@@ -821,6 +878,10 @@ public class MainActivity extends Activity {
     private void installPending() {
         if (pendingApk == null) return;
         boolean started = Updater.install(this, pendingApk);
+        installNeedsPermission = !started;
+        updateLine = started ? "Aggiornamenti: installazione, conferma sullo schermo"
+                : "Aggiornamenti: consenti a S4Me Assistant di installare app";
+        refresh();
         if (!started) {
             Toast.makeText(this, "Consenti a S4Me Assistant di installare app, poi torna qui",
                     Toast.LENGTH_LONG).show();

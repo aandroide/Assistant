@@ -71,6 +71,11 @@ public class Solver {
     private static final long CLICK_NOTICE_MS = 2500;
 
     /** Richieste ancora da servire, compresa quella in corso. */
+    /** True se la schermata e stata portata davanti da una verifica e non dall'utente. */
+    public static boolean shownByVerification() {
+        return selfShown;
+    }
+
     public static int pending() {
         return queued.get();
     }

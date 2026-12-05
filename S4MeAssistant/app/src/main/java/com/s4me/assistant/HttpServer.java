@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Mini server HTTP, stesso schema di Alfa Assistant.
- * Endpoint: /ping, /getSourceByPageFinished, /clearCookies, /quit
+ * Endpoint: /ping, /getSourceByPageFinished, /open, /update, /clearCookies, /quit
  * I valori di url, userAgent, headers e returnWhenCookieNameFound sono in base64.
  * Accetta solo connessioni dalla rete locale.
  */
@@ -120,6 +120,8 @@ public class HttpServer {
             if (path.equals("/ping")) {
                 JSONObject o = new JSONObject();
                 o.put("assistantVersion", AssistantService.VERSION);
+                o.put("versionCode", Updater.installedCode(app));
+                o.put("update", MainActivity.updateLine);
                 o.put("wvbVersion", WebHolder.webViewVersion());
                 o.put("busy", solver.busy);
                 o.put("queued", Solver.pending());
@@ -157,6 +159,11 @@ public class HttpServer {
                         b64(p, "headers"), clear);
                 send(s, 200, r.toString());
             } else if (path.equals("/open")) {
+                send(s, 200, openScreen().toString());
+            } else if (path.equals("/update")) {
+                // Lo chiede Kodi prima di una ricerca: l'app si apre e scarica subito l'aggiornamento.
+                // Se la schermata non si apre, l'aggiornamento parte quando l'utente apre l'app.
+                MainActivity.updateRequested = true;
                 send(s, 200, openScreen().toString());
             } else if (path.equals("/clearCookies")) {
                 solver.clearCookies();
