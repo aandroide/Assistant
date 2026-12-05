@@ -41,8 +41,11 @@ public class Solver {
      * una verifica lenta che sta ancora lavorando arriva spesso in fondo (misurate fino a 47 s).
      */
     private static final long GIVE_UP_MS = 40000;
-    /** Ferma: nessuna richiesta della pagina da questo tempo (il calcolo di Cloudflare ne fa a meno per circa 13 s) */
-    private static final long STALLED_MS = 20000;
+    /**
+     * Ferma: nessuna richiesta della pagina da questo tempo. Sulla Fire il calcolo di Cloudflare
+     * resta senza richieste anche 30 s in verifiche che poi passano da sole (misurato dicembre 2026)
+     */
+    private static final long STALLED_MS = 45000;
     /** Oltre questo tempo si rinuncia comunque */
     private static final long GIVE_UP_MAX_MS = 75000;
     /** Con il cookie gia arrivato, attesa massima della pagina vera prima di rispondere */
