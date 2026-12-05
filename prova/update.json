@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "applicationId": "com.s4me.assistant",
+  "versionName": "1.0.7-sviluppo",
+  "versionCode": 4007,
+  "minSdk": 21,
+  "apks": {
+    "universal": {
+      "name": "S4MeAssistant.apk",
+      "size": 216937,
+      "sha256": "326f897f3ea6236143ad07bdec58d610f4d812b00244e337134fcd196e1c466b"
+    }
+  }
+}
