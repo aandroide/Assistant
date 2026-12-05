@@ -163,6 +163,7 @@ public class HttpServer {
             } else if (path.equals("/update")) {
                 // Lo chiede Kodi prima di una ricerca: l'app si apre e scarica subito l'aggiornamento.
                 // Se la schermata non si apre, l'aggiornamento parte quando l'utente apre l'app.
+                MainActivity.updateLine = "Aggiornamenti: richiesto da Kodi";
                 MainActivity.updateRequested = true;
                 send(s, 200, openScreen().toString());
             } else if (path.equals("/clearCookies")) {

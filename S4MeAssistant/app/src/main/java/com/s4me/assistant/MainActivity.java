@@ -750,8 +750,9 @@ public class MainActivity extends Activity {
                                 updateLine = "Aggiornamenti: disponibile la " + info.versionName;
                                 refresh();
                                 if (direct) {
+                                    // chiesto da Kodi: la finestra con le novita, poi Installa o Dopo
                                     promptedCode = info.versionCode;
-                                    startInstall(info);
+                                    askInstall(info, true);
                                 } else if (manual) {
                                     promptedCode = info.versionCode;
                                     askInstall(info);
@@ -794,7 +795,24 @@ public class MainActivity extends Activity {
     }
 
     private void askInstall(final Updater.Info info) {
+        askInstall(info, false);
+    }
+
+    /**
+     * Domanda con le novita. Se l'ha chiesta Kodi (fromKodi), con Dopo o Indietro l'app
+     * torna dietro e lo segnala a Kodi, che smette di aspettare e fa partire la ricerca.
+     */
+    private void askInstall(final Updater.Info info, final boolean fromKodi) {
         if (isFinishing()) return;
+        final Runnable later = new Runnable() {
+            @Override
+            public void run() {
+                if (!fromKodi) return;
+                updateLine = "Aggiornamenti: rimandato";
+                refresh();
+                moveTaskToBack(true);
+            }
+        };
         String msg = "Scaricare e installare l'aggiornamento di S4Me Assistant?";
         if (info.changes != null && info.changes.length() > 0) {
             msg += "\n\nNovità\n\n" + info.changes;
@@ -808,7 +826,18 @@ public class MainActivity extends Activity {
                         startInstall(info);
                     }
                 })
-                .setNegativeButton("Dopo", null)
+                .setNegativeButton("Dopo", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        later.run();
+                    }
+                })
+                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                    @Override
+                    public void onCancel(DialogInterface d) {
+                        later.run();
+                    }
+                })
                 .show();
     }
 
