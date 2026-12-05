@@ -2,6 +2,14 @@
 
 Modifiche di S4Me Assistant, dalla versione più recente.
 
+## 1.0.12
+
+- Aggiornamenti: la finestra "Nuova versione" mostra le novità della versione, prese da questo changelog (anche quelle delle versioni saltate).
+- Aggiornamenti: se una nuova versione arriva mentre l'app sta facendo una verifica, la domanda non copre più la verifica. Compare quando l'app è libera.
+- Aggiornamenti: S4Me può chiedere all'app di aggiornarsi prima della ricerca globale. L'app scarica la nuova versione e apre subito l'installazione, che va confermata sul dispositivo. Dopo l'aggiornamento il servizio riparte da solo e la ricerca prosegue.
+- Aggiornamenti: il controllo scarica il file della release direttamente, senza passare dall'API di GitHub. L'API, dopo 60 richieste in un'ora dalla stessa rete, rispondeva con un errore e il controllo non riusciva.
+- Aggiornamenti: se si annulla l'installazione, tornando nell'app la schermata di installazione non si riapre più da sola. Si può installare dal pulsante dell'app.
+
 ## 1.0.11
 
 - Verifica Cloudflare: tolta la freccia che dalla 1.0.7 si posizionava da sola sulla casella da spuntare (per trovarla l'app leggeva la pagina della verifica e spostava il fuoco). Su un telefono Xiaomi la casella veniva richiesta 2 o 3 volte, mentre con la 1.0.6 passava al primo colpo: la freccia è la causa più probabile. Il puntatore del telecomando resta: si sposta con le frecce e OK spunta la casella.
