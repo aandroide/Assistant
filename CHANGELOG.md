@@ -2,6 +2,10 @@
 
 Modifiche di S4Me Assistant, dalla versione più recente.
 
+## 1.0.10
+
+- Verifica Cloudflare: se il cookie del sito c'è già, l'app aspetta 4 secondi prima di venire davanti. Di solito il sito si apre subito senza verifica (sulla Fire in circa 3 secondi) e l'app non compare più per un attimo per poi sparire. Se invece parte la verifica, l'app viene davanti dopo 4 secondi come prima.
+
 ## 1.0.9
 
 - Verifica Cloudflare: l'app rinuncia solo se la pagina resta senza richieste per 45 secondi (prima 20). Sulla Fire il calcolo di Cloudflare a volte resta fermo anche 30 secondi e poi passa da solo: prima la verifica veniva abbandonata, ora arriva al cookie. Il limite massimo di attesa resta 75 secondi.
