@@ -384,64 +384,15 @@ public class MainActivity extends Activity {
 
     /** Verifiche in corso all'ultimo controllo: quando ne parte una, la pagina scorre fino al browser */
     private int lastPending = 0;
-    /** Casella da spuntare all'ultimo controllo: quando compare, la freccia va sulla casella */
-    private boolean lastClick = false;
     private final Runnable watchWork = new Runnable() {
         @Override
         public void run() {
             int n = Solver.pending();
             if (n > 0 && lastPending == 0) showBrowserIfWorking();
             lastPending = n;
-            boolean click = WebHolder.clickShown || Solver.needClick.length() > 0;
-            if (click && !lastClick) pointAtCheckbox(0);
-            lastClick = click;
             handler.postDelayed(this, 500);
         }
     };
-
-    /**
-     * Porta il puntatore del telecomando sulla casella di Cloudflare e il fuoco sul browser:
-     * basta premere OK. Il clic lo fa chi usa il telecomando, l'app sposta solo la freccia.
-     */
-    private void pointAtCheckbox(final int attempt) {
-        final android.webkit.WebView w = WebHolder.view();
-        if (w == null || container == null || !visible || w.getParent() != container) return;
-        w.evaluateJavascript(WebHolder.CHECKBOX_JS, new android.webkit.ValueCallback<String>() {
-            @Override
-            public void onReceiveValue(String v) {
-                String[] p = v == null ? new String[0] : v.replace("\"", "").split(",");
-                if (p.length != 5) {
-                    // il riquadro puo non essere ancora disegnato: si riprova per qualche secondo
-                    if (attempt < 8) {
-                        handler.postDelayed(new Runnable() {
-                            @Override
-                            public void run() {
-                                pointAtCheckbox(attempt + 1);
-                            }
-                        }, 600);
-                    } else {
-                        WebHolder.trace("casella non trovata nella pagina");
-                    }
-                    return;
-                }
-                try {
-                    float left = Float.parseFloat(p[0]), top = Float.parseFloat(p[1]);
-                    float width = Float.parseFloat(p[2]), height = Float.parseFloat(p[3]);
-                    float page = Float.parseFloat(p[4]);
-                    if (page <= 0 || w.getWidth() <= 0) return;
-                    float k = w.getWidth() / page;
-                    // la casella sta a sinistra nel riquadro, a meta altezza (centro a circa 21 px dal bordo)
-                    cursorX = w.getLeft() + (left + Math.min(21f, width * 0.15f)) * k;
-                    cursorY = w.getTop() + (top + height / 2f) * k;
-                    container.requestFocus();
-                    placeCursor();
-                    container.invalidate();
-                    WebHolder.trace("freccia sulla casella");
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        });
-    }
 
     /** In verticale il browser e in fondo: durante una verifica la pagina scorre fin li. */
     private void showBrowserIfWorking() {
@@ -588,7 +539,6 @@ public class MainActivity extends Activity {
         WebHolder.attach(this, container);
         refresh();
         lastPending = 0;
-        lastClick = false;
         handler.removeCallbacks(watchWork);
         handler.post(watchWork);
         handler.removeCallbacks(updateTick);

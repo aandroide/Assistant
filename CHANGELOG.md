@@ -2,6 +2,10 @@
 
 Modifiche di S4Me Assistant, dalla versione più recente.
 
+## 1.0.11
+
+- Verifica Cloudflare: tolta la freccia che dalla 1.0.7 si posizionava da sola sulla casella da spuntare (per trovarla l'app leggeva la pagina della verifica e spostava il fuoco). Su un telefono Xiaomi la casella veniva richiesta 2 o 3 volte, mentre con la 1.0.6 passava al primo colpo: la freccia è la causa più probabile. Il puntatore del telecomando resta: si sposta con le frecce e OK spunta la casella.
+
 ## 1.0.10
 
 - Verifica Cloudflare: se il cookie del sito c'è già, l'app aspetta 4 secondi prima di venire davanti. Di solito il sito si apre subito senza verifica (sulla Fire in circa 3 secondi) e l'app non compare più per un attimo per poi sparire. Se invece parte la verifica, l'app viene davanti dopo 4 secondi come prima.
