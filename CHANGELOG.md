@@ -2,6 +2,10 @@
 
 Modifiche di S4Me Assistant, dalla versione più recente.
 
+## 1.0.9
+
+- Verifica Cloudflare: l'app rinuncia solo se la pagina resta senza richieste per 45 secondi (prima 20). Sulla Fire il calcolo di Cloudflare a volte resta fermo anche 30 secondi e poi passa da solo: prima la verifica veniva abbandonata, ora arriva al cookie. Il limite massimo di attesa resta 75 secondi.
+
 ## 1.0.8
 
 - Verifica Cloudflare più veloce dopo una pausa: il proxy del browser chiude le connessioni ferme da 45 secondi. Prima il browser riusava connessioni ormai morte e perdeva 10 secondi per ognuna (sulla Fire una verifica dopo qualche minuto di pausa passava da circa 22 a oltre 50 secondi).
