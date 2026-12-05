@@ -11,6 +11,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -26,6 +27,13 @@ public class Ipv4Proxy {
     private static volatile int port = 0;
     private static ServerSocket server;
     private static final ExecutorService POOL = Executors.newCachedThreadPool();
+    /**
+     * Un tunnel fermo da questo tempo in entrambe le direzioni si chiude. Se la connessione
+     * verso il sito muore senza avviso, la WebView la riuserebbe e aspetterebbe 10 s
+     * prima di accorgersene: chiudendola qui ne apre subito una nuova.
+     */
+    private static final long IDLE_MS = 45000;
+    private static final int CHECK_MS = 5000;
 
     public static int port() {
         return port;
@@ -215,28 +223,41 @@ public class Ipv4Proxy {
     }
 
     private static void pipe(final Socket a, final Socket b) throws IOException {
+        final long[] last = {System.currentTimeMillis()};
+        a.setSoTimeout(CHECK_MS);
+        b.setSoTimeout(CHECK_MS);
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
-                copy(b, a);
+                copy(b, a, last);
             }
         }, "s4me-pipe");
         t.setDaemon(true);
         t.start();
-        copy(a, b);
+        copy(a, b, last);
         try {
             t.join(2000);
         } catch (InterruptedException ignored) {
         }
     }
 
-    private static void copy(Socket from, Socket to) {
+    private static void copy(Socket from, Socket to, long[] last) {
         byte[] buf = new byte[16384];
         try {
             InputStream in = from.getInputStream();
             OutputStream out = to.getOutputStream();
             int n;
-            while ((n = in.read(buf)) != -1) {
+            while (true) {
+                try {
+                    n = in.read(buf);
+                } catch (SocketTimeoutException e) {
+                    if (System.currentTimeMillis() - last[0] < IDLE_MS) continue;
+                    close(from);
+                    close(to);
+                    return;
+                }
+                if (n == -1) break;
+                last[0] = System.currentTimeMillis();
                 out.write(buf, 0, n);
                 out.flush();
             }
