@@ -43,7 +43,7 @@ public class Solver {
     private static final long GIVE_UP_MS = 40000;
     /**
      * Ferma: nessuna richiesta della pagina da questo tempo. Sulla Fire il calcolo di Cloudflare
-     * resta senza richieste fino a 23 s in verifiche che poi passano da sole (misurato dicembre 2026)
+     * resta senza richieste anche 30 s in verifiche che poi passano da sole (misurato dicembre 2026)
      */
     private static final long STALLED_MS = 45000;
     /** Oltre questo tempo si rinuncia comunque */
@@ -61,6 +61,12 @@ public class Solver {
     public static volatile long testShowAfterMs = -1;
     /** App aperta da poco e non toccata quando arriva la verifica: l'ha aperta S4Me */
     private static final long OPENED_FOR_US_MS = 30000;
+    /**
+     * Attesa prima di venire davanti se il cookie atteso c'era gia prima di caricare la pagina:
+     * di solito il sito si apre subito senza verifica (sulla Fire in circa 2 s) e l'app
+     * comparirebbe e sparirebbe per niente. Se invece parte la verifica, viene davanti dopo questo tempo.
+     */
+    private static final long REUSE_SHOW_MS = 4000;
     /** Tempo lasciato a Kodi per mostrare l'avviso prima che l'app venga davanti */
     private static final long CLICK_NOTICE_MS = 2500;
 
@@ -281,6 +287,8 @@ public class Solver {
                 int fastLeft = sp.getInt("front_left", 0);
                 long test = testShowAfterMs;
                 long showAfter = test >= 0 ? test : fastLeft > 0 ? SHOW_FAST_MS : SHOW_AFTER_MS;
+                // cookie gia presente: il sito di solito si apre subito, si aspetta prima di venire davanti
+                if (test < 0 && oldValue.length() > 0) showAfter = Math.max(showAfter, REUSE_SHOW_MS);
                 if (test < 0 && fastLeft > 0 && !MainActivity.visible) {
                     sp.edit().putInt("front_left", fastLeft - 1).apply();
                 }
