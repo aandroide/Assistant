@@ -125,5 +125,7 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A prova
+          # APK e log sono esclusi da .gitignore: si aggiungono forzati, cosi il ramo ha sempre la build appena fatta
+          git add -f prova/S4MeAssistant.apk prova/*.log || true
           git commit -m "Esito build di prova" || true
           git push
