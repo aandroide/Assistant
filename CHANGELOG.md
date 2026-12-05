@@ -2,6 +2,10 @@
 
 Modifiche di S4Me Assistant, dalla versione più recente.
 
+## 1.0.13
+
+- Aggiornamento chiesto da S4Me prima della ricerca globale: l'app si apre con la finestra "Nuova versione" e le novità, invece di installare subito. Con Installa si aggiorna; con Dopo, o con Indietro, l'app torna dietro e S4Me fa partire subito la ricerca.
+
 ## 1.0.12
 
 - Aggiornamenti: la finestra "Nuova versione" mostra le novità della versione, prese da questo changelog (anche quelle delle versioni saltate).
