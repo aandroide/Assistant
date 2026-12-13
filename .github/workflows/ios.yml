@@ -1,0 +1,29 @@
+name: iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compila e prova nel simulatore
+        run: bash iOS/azione.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: S4MeAssistant-iOS
+          path: |
+            iOS/build/S4MeAssistant.ipa
+            iOS/build/risultati
