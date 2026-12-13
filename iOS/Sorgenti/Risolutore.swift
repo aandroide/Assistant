@@ -7,15 +7,6 @@ import WebKit
 final class Risolutore: NSObject, WKNavigationDelegate {
     static let unico = Risolutore()
 
-    private struct Pronto {
-        let dati: [String: Any]
-        let quando: Date
-        let chiestoDaKodi: Bool
-        var consegnato = false
-    }
-
-    /// Per quanto si tiene pronto un risultato in attesa che Kodi lo prenda
-    private static let valido: TimeInterval = 120
     /// Con il cookie gia arrivato, attesa massima della pagina vera
     private static let attesaPagina: TimeInterval = 3
     /// Verifica ancora ferma dopo questo tempo: probabilmente aspetta un tocco
@@ -23,11 +14,8 @@ final class Risolutore: NSObject, WKNavigationDelegate {
 
     let web: WKWebView
     var avviso: (String) -> Void = { _ in }
-    private(set) var occupato = false
-    private(set) var serveTocco = ""
     private var caricate = 0
     private var errore = ""
-    private var pronti: [String: Pronto] = [:]
 
     private override init() {
         web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -49,34 +37,14 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         webView.reload()
     }
 
-    // MARK: richiesta di Kodi
-
-    func perKodi(_ url: URL, secondi: Double, cookie: String?) async -> [String: Any] {
-        let sito = Self.nudo(url.host)
-        if var p = pronti[sito], Date().timeIntervalSince(p.quando) < Self.valido,
-           !Stato.attiva || (!p.chiestoDaKodi && !p.consegnato) {
-            p.consegnato = true
-            pronti[sito] = p
-            Diario.scrivi("\(sito): cookie consegnati a Kodi"
-                + (Stato.attiva ? "" : ", \(Stato.secondiDaUscita()) s dopo l'uscita dall'app"))
-            return p.dati
-        }
-        if !Stato.attiva {
-            // in secondo piano iOS ferma il browser: la verifica non potrebbe andare avanti
-            Diario.scrivi("\(sito): chiesto da Kodi con l'app in secondo piano")
-            return ["error": "Apri S4Me Assistant e verifica \(sito)"]
-        }
-        return await risolvi(url, secondi: secondi, cookie: cookie, daKodi: true)
-    }
-
     // MARK: verifica
 
     func risolvi(_ url: URL, secondi: Double, cookie nome: String?, daKodi: Bool) async -> [String: Any] {
-        while occupato { await Self.dormi(0.2) }
-        occupato = true
+        while Stato.occupato { await Self.dormi(0.2) }
+        Stato.occupato = true
         defer {
-            occupato = false
-            serveTocco = ""
+            Stato.occupato = false
+            Stato.serveTocco = ""
         }
         let sito = Self.nudo(url.host)
         Diario.scrivi("\(sito): verifica avviata" + (daKodi ? " da Kodi" : ""))
@@ -113,8 +81,9 @@ final class Risolutore: NSObject, WKNavigationDelegate {
                     superata = true
                     break
                 }
-                if serveTocco.isEmpty, Date().timeIntervalSince(inizio) > Self.dopoServeTocco {
-                    serveTocco = url.host ?? sito
+                if Stato.serveTocco.isEmpty, Date().timeIntervalSince(inizio) > Self.dopoServeTocco {
+                    Stato.serveTocco = url.host ?? sito
+                    Diario.scrivi("\(sito): la verifica aspetta un tocco")
                 }
             }
             if !errore.isEmpty { break }
@@ -143,7 +112,7 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         Diario.scrivi("\(sito): \(esito) in \(durata) s, \(cookie.count) cookie"
             + (errore.isEmpty ? "" : ", errore: \(errore)"))
         if superata {
-            pronti[sito] = Pronto(dati: dati, quando: Date(), chiestoDaKodi: daKodi)
+            Pronti.metti(sito, dati, chiestoDaKodi: daKodi)
             if !trovato {
                 avviso("\(sito) si apre senza verifica: non ci sono cookie da passare a Kodi.")
             } else if daKodi {
@@ -162,7 +131,7 @@ final class Risolutore: NSObject, WKNavigationDelegate {
     }
 
     func cancellaTutto() async {
-        pronti = [:]
+        Pronti.svuota()
         await web.configuration.websiteDataStore.removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
     }
@@ -221,7 +190,7 @@ final class Risolutore: NSObject, WKNavigationDelegate {
     }
 
     /// Dominio senza punto iniziale e senza www
-    private static func nudo(_ host: String?) -> String {
+    nonisolated static func nudo(_ host: String?) -> String {
         var h = (host ?? "").lowercased()
         if h.hasPrefix(".") { h.removeFirst() }
         if h.hasPrefix("www.") { h.removeFirst(4) }

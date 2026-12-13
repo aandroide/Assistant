@@ -21,6 +21,8 @@ print(r, x['name'], file=sys.stderr)")
 xcrun simctl boot "$ID"
 xcrun simctl bootstatus "$ID" -b
 
+# i siti veri si aprono solo se il messaggio del commit contiene [siti]
+if git log -1 --format=%B | grep -q '\[siti\]'; then export SITI="$(cat prova/siti.txt)"; fi
 ESITO=0
 python3 prova/prova.py build/iphonesimulator/S4MeAssistant.app build/s4me build/risultati 2>&1 \
   | tee build/risultati/prova.txt || ESITO=1

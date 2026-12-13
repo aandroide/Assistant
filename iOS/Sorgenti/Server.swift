@@ -1,4 +1,4 @@
-import UIKit
+import Foundation
 import Network
 
 /// Server HTTP per S4Me, con le stesse richieste dell'app Android: /ping, /getSourceByPageFinished,
@@ -62,14 +62,11 @@ final class Server {
             if let fine = tutto.range(of: Data("\r\n\r\n".utf8)) {
                 let testa = String(decoding: tutto[..<fine.lowerBound], as: UTF8.self)
                 let parti = (testa.components(separatedBy: "\r\n").first ?? "").components(separatedBy: " ")
-                Task { @MainActor in
-                    if parti.count > 1 {
-                        let r = await Self.rispondi(parti[1])
-                        self.invia(c, r.0, r.1)
-                    } else {
-                        self.invia(c, 400, ["error": "bad request"])
-                    }
+                guard parti.count > 1 else {
+                    self.invia(c, 400, Self.json(["error": "bad request"]))
+                    return
                 }
+                self.rispondi(c, parti[1])
             } else if finita || errore != nil || tutto.count > 65536 {
                 c.cancel()
             } else {
@@ -78,38 +75,65 @@ final class Server {
         }
     }
 
-    private func invia(_ c: NWConnection, _ codice: Int, _ corpo: [String: Any]) {
-        let b = (try? JSONSerialization.data(withJSONObject: corpo)) ?? Data("{}".utf8)
+    private func invia(_ c: NWConnection, _ codice: Int, _ b: Data) {
         let testa = "HTTP/1.1 \(codice) \(codice == 200 ? "OK" : "Error")\r\n"
             + "Content-Type: application/json; charset=utf-8\r\nContent-Length: \(b.count)\r\nConnection: close\r\n\r\n"
         c.send(content: Data(testa.utf8) + b, completion: .contentProcessed { _ in c.cancel() })
     }
 
-    @MainActor
-    private static func rispondi(_ richiesta: String) async -> (Int, [String: Any]) {
-        guard let u = URLComponents(string: richiesta) else { return (400, ["error": "bad request"]) }
+    private static func json(_ corpo: [String: Any]) -> Data {
+        (try? JSONSerialization.data(withJSONObject: corpo)) ?? Data("{}".utf8)
+    }
+
+    /// Tutto cio che serve con l'app in secondo piano si risolve qui, senza il thread principale.
+    private func rispondi(_ c: NWConnection, _ richiesta: String) {
+        func ok(_ corpo: [String: Any]) { invia(c, 200, Self.json(corpo)) }
+        guard let u = URLComponents(string: richiesta) else {
+            invia(c, 400, Self.json(["error": "bad request"]))
+            return
+        }
         var p: [String: String] = [:]
         for q in u.queryItems ?? [] { p[q.name] = q.value }
-        let r = Risolutore.unico
         switch u.path {
         case "/ping":
             // senza versionCode: S4Me propone gli aggiornamenti solo per l'app Android
-            return (200, ["assistantVersion": VERSIONE, "wvbVersion": "WebKit \(UIDevice.current.systemVersion)",
-                          "busy": r.occupato, "needClick": r.serveTocco, "active": Stato.attiva])
+            ok(["assistantVersion": VERSIONE, "wvbVersion": "WebKit", "busy": Stato.occupato,
+                "needClick": Stato.serveTocco, "active": Stato.attiva])
         case "/getSourceByPageFinished":
-            guard let s = b64(p["url"]), let url = URL(string: s), url.host != nil,
-                  ["http", "https"].contains(url.scheme ?? "") else { return (400, ["error": "url mancante"]) }
+            guard let s = Self.b64(p["url"]), let url = URL(string: s), url.host != nil,
+                  ["http", "https"].contains(url.scheme ?? "") else {
+                invia(c, 400, Self.json(["error": "url mancante"]))
+                return
+            }
+            let sito = Risolutore.nudo(url.host)
+            if let pronto = Pronti.prendi(sito) {
+                Diario.scrivi("\(sito): cookie consegnati a Kodi"
+                    + (Stato.attiva ? "" : ", \(Stato.secondiDaUscita()) s dopo l'uscita dall'app"))
+                invia(c, 200, pronto)
+                return
+            }
+            guard Stato.attiva else {
+                // in secondo piano iOS ferma il browser: la verifica non potrebbe andare avanti
+                Diario.scrivi("\(sito): chiesto da Kodi con l'app in secondo piano")
+                ok(["error": "Apri S4Me Assistant e verifica \(sito)"])
+                return
+            }
             let secondi = min(max((Double(p["time"] ?? "") ?? 30000) / 1000, 5), 180)
-            let nome = b64(p["returnWhenCookieNameFound"])?.components(separatedBy: "|").last
-            return (200, await r.perKodi(url, secondi: secondi, cookie: nome))
+            let nome = Self.b64(p["returnWhenCookieNameFound"])?.components(separatedBy: "|").last
+            Task { @MainActor in
+                let r = await Risolutore.unico.risolvi(url, secondi: secondi, cookie: nome, daKodi: true)
+                self.invia(c, 200, Self.json(r))
+            }
         case "/open":
             // su iOS un'app non puo venire davanti da sola
-            return (200, ["opened": Stato.attiva, "already": Stato.attiva, "permission": false])
+            ok(["opened": Stato.attiva, "already": Stato.attiva, "permission": false])
         case "/clearCookies":
-            await r.cancellaTutto()
-            return (200, ["ok": true])
+            Task { @MainActor in
+                await Risolutore.unico.cancellaTutto()
+                self.invia(c, 200, Self.json(["ok": true]))
+            }
         default:
-            return (404, ["error": "not found"])
+            invia(c, 404, Self.json(["error": "not found"]))
         }
     }
 

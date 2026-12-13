@@ -185,5 +185,26 @@ r = chiedi("/getSourceByPageFinished?time=30000&url=" + q, 60)
 controlla("example.com si apre", r.get("title") == "Example Domain", r.get("error", r.get("title")))
 foto("6_https")
 
+if os.environ.get("SITI"):
+    # Pagine vere, aperte una volta e senza toccare nulla: si guarda solo se l'app riconosce la verifica.
+    # A superarla deve essere una persona, quindi qui non conta come prova riuscita o fallita.
+    print("6. Siti veri, solo riconoscimento")
+    for sito in os.environ["SITI"].split():
+        q = urllib.parse.quote(base64.b64encode(("https://%s" % sito).encode()).decode(), safe="")
+        n = urllib.parse.quote(base64.b64encode(("https://%s|cf_clearance" % sito).encode()).decode(), safe="")
+        esito = {}
+        t = threading.Thread(target=lambda: esito.update(chiedi(
+            "/getSourceByPageFinished?time=30000&url=%s&returnWhenCookieNameFound=%s" % (q, n), 60)))
+        t.start()
+        tocco = ""
+        for _ in range(14):
+            time.sleep(2)
+            tocco = tocco or ping(3).get("needClick", "")
+        foto("7_" + sito)
+        t.join(60)
+        print("      %s: superata=%s titolo=%r aspetta un tocco=%s cookie=%s errore=%s" % (
+            sito, esito.get("solved"), esito.get("title"), bool(tocco),
+            [c["name"] for c in esito.get("cookies", [])], esito.get("error", "")), flush=True)
+
 print("Riusciti %d su %d" % (sum(esiti), len(esiti)))
 sys.exit(0 if all(esiti) else 1)

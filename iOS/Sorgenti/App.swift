@@ -69,14 +69,80 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-/// Stato dell'app, letto e scritto solo dal thread principale.
+/// Stato letto anche dal server. In secondo piano iOS rallenta il thread principale anche per piu di
+/// dieci secondi: la risposta a Kodi non deve passare da li.
 enum Stato {
-    static var attiva = false
-    static var uscitaAlle: Date?
+    private static let blocco = NSLock()
+    private static var v = (attiva: false, uscita: Date?.none, occupato: false, tocco: "")
+
+    private static func con<T>(_ f: () -> T) -> T {
+        blocco.lock()
+        defer { blocco.unlock() }
+        return f()
+    }
+
+    static var attiva: Bool {
+        get { con { v.attiva } }
+        set { con { v.attiva = newValue } }
+    }
+    static var uscitaAlle: Date? {
+        get { con { v.uscita } }
+        set { con { v.uscita = newValue } }
+    }
+    static var occupato: Bool {
+        get { con { v.occupato } }
+        set { con { v.occupato = newValue } }
+    }
+    /// Sito la cui verifica aspetta un tocco, vuoto se nessuno
+    static var serveTocco: String {
+        get { con { v.tocco } }
+        set { con { v.tocco = newValue } }
+    }
 
     static func secondiDaUscita() -> Int {
         guard let d = uscitaAlle else { return 0 }
         return Int(Date().timeIntervalSince(d))
+    }
+}
+
+/// Risultati delle verifiche superate, gia pronti da inviare a Kodi.
+enum Pronti {
+    private struct Voce {
+        let dati: Data
+        let quando: Date
+        let chiestoDaKodi: Bool
+        var consegnato = false
+    }
+
+    /// Per quanto si tiene pronto un risultato in attesa che Kodi lo prenda
+    private static let valido: TimeInterval = 120
+    private static let blocco = NSLock()
+    private static var voci: [String: Voce] = [:]
+
+    static func metti(_ sito: String, _ dati: [String: Any], chiestoDaKodi: Bool) {
+        guard let d = try? JSONSerialization.data(withJSONObject: dati) else { return }
+        blocco.lock()
+        voci[sito] = Voce(dati: d, quando: Date(), chiestoDaKodi: chiestoDaKodi)
+        blocco.unlock()
+    }
+
+    /// Con l'app aperta vale una volta sola e solo se la verifica l'ha avviata l'utente: se Kodi richiede
+    /// di nuovo lo stesso sito vuol dire che quei cookie non bastano piu.
+    static func prendi(_ sito: String) -> Data? {
+        let attiva = Stato.attiva
+        blocco.lock()
+        defer { blocco.unlock() }
+        guard var p = voci[sito], Date().timeIntervalSince(p.quando) < valido,
+              !attiva || (!p.chiestoDaKodi && !p.consegnato) else { return nil }
+        p.consegnato = true
+        voci[sito] = p
+        return p.dati
+    }
+
+    static func svuota() {
+        blocco.lock()
+        voci = [:]
+        blocco.unlock()
     }
 }
 
