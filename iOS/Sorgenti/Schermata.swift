@@ -1,0 +1,116 @@
+import UIKit
+import WebKit
+
+final class Schermata: UIViewController, UITextFieldDelegate {
+    private let campo = UITextField()
+    private let pulsante = UIButton(type: .system)
+    private let stato = UILabel()
+    private let indirizzo = UILabel()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        view.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.09, alpha: 1)
+
+        let titolo = UILabel()
+        titolo.text = "S4Me Assistant"
+        titolo.font = .boldSystemFont(ofSize: 22)
+        titolo.textColor = .white
+
+        let diario = UIButton(type: .system)
+        diario.setTitle("Diario", for: .normal)
+        diario.addTarget(self, action: #selector(apriDiario), for: .touchUpInside)
+
+        campo.placeholder = "Sito da verificare, es. sito.com"
+        campo.text = UserDefaults.standard.string(forKey: "ultimo")
+        campo.borderStyle = .roundedRect
+        campo.keyboardType = .URL
+        campo.autocapitalizationType = .none
+        campo.autocorrectionType = .no
+        campo.returnKeyType = .go
+        campo.clearButtonMode = .whileEditing
+        campo.delegate = self
+
+        pulsante.setTitle("Verifica", for: .normal)
+        pulsante.titleLabel?.font = .boldSystemFont(ofSize: 17)
+        pulsante.addTarget(self, action: #selector(verifica), for: .touchUpInside)
+        pulsante.setContentHuggingPriority(.required, for: .horizontal)
+        pulsante.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        stato.numberOfLines = 0
+        stato.textColor = .white
+        stato.font = .systemFont(ofSize: 15)
+        stato.text = "Scrivi il sito che in Kodi chiede la verifica e premi Verifica."
+
+        indirizzo.numberOfLines = 0
+        indirizzo.textColor = .lightGray
+        indirizzo.font = .systemFont(ofSize: 13)
+
+        let web = Risolutore.unico.web
+        web.layer.cornerRadius = 8
+        web.clipsToBounds = true
+        web.setContentHuggingPriority(.defaultLow, for: .vertical)
+        for e in [stato, indirizzo] { e.setContentHuggingPriority(.required, for: .vertical) }
+
+        let sopra = UIStackView(arrangedSubviews: [titolo, diario])
+        sopra.distribution = .equalSpacing
+        let riga = UIStackView(arrangedSubviews: [campo, pulsante])
+        riga.spacing = 12
+        let tutto = UIStackView(arrangedSubviews: [sopra, riga, stato, web, indirizzo])
+        tutto.axis = .vertical
+        tutto.spacing = 12
+        tutto.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(tutto)
+        let g = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            tutto.topAnchor.constraint(equalTo: g.topAnchor, constant: 12),
+            tutto.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -12),
+            tutto.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 16),
+            tutto.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16)
+        ])
+
+        Risolutore.unico.avviso = { [weak self] t in self?.stato.text = t }
+        aggiornaIndirizzo()
+        NotificationCenter.default.addObserver(self, selector: #selector(aggiornaIndirizzo),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+
+        // solo per le prove automatiche: sito passato all'avvio con "-verifica <indirizzo>"
+        if let s = UserDefaults.standard.string(forKey: "verifica"), !s.isEmpty {
+            campo.text = s
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.verifica() }
+        }
+    }
+
+    @objc private func aggiornaIndirizzo() {
+        let ip = Rete.indirizzoWifi()
+        indirizzo.text = "Kodi su questo dispositivo: 127.0.0.1:\(PORTA)\n"
+            + (ip.map { "Kodi su un altro dispositivo: \($0):\(PORTA), tenendo aperta l'app" } ?? "Wi-Fi non collegato")
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        verifica()
+        return true
+    }
+
+    @objc private func verifica() {
+        campo.resignFirstResponder()
+        guard let url = Rete.indirizzoSito(campo.text ?? "") else {
+            stato.text = "Scrivi un sito valido, per esempio sito.com"
+            return
+        }
+        UserDefaults.standard.set(campo.text, forKey: "ultimo")
+        pulsante.isEnabled = false
+        Task { @MainActor in
+            _ = await Risolutore.unico.risolvi(url, secondi: 180, cookie: "cf_clearance", daKodi: false)
+            self.pulsante.isEnabled = true
+        }
+    }
+
+    @objc private func apriDiario() {
+        let testo = Diario.testo()
+        let a = UIAlertController(title: "Diario", message: String(testo.suffix(1500)), preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Copia", style: .default) { _ in UIPasteboard.general.string = testo })
+        a.addAction(UIAlertAction(title: "Chiudi", style: .cancel))
+        present(a, animated: true)
+    }
+}
