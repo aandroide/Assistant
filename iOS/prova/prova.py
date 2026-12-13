@@ -95,6 +95,9 @@ def carica_s4me():
     pc.config, pc.logger, pc.__path__ = config, logger, []
     sys.modules.update({"platformcode": pc, "platformcode.config": config, "platformcode.logger": logger})
     sys.path[:0] = [S4ME, os.path.join(S4ME, "lib")]
+    core = types.ModuleType("core")
+    core.__path__ = [os.path.join(S4ME, "core")]
+    sys.modules["core"] = core
     sys.modules["core.httptools"] = MagicMock()  # la cartella dei cookie basta, qui non si naviga
     m = importlib.import_module("core.s4me_assistant")
     codifica = m._b64q
