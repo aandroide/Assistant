@@ -33,8 +33,6 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         super.init()
         web.navigationDelegate = self
-        web.isOpaque = false
-        web.backgroundColor = .black
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

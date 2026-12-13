@@ -47,6 +47,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         indirizzo.font = .systemFont(ofSize: 13)
 
         let web = Risolutore.unico.web
+        web.overrideUserInterfaceStyle = .light  // i siti senza colori propri restano leggibili
         web.layer.cornerRadius = 8
         web.clipsToBounds = true
         web.setContentHuggingPriority(.defaultLow, for: .vertical)

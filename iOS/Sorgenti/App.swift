@@ -21,13 +21,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
-        chiudiAttesa()
         Stato.attiva = true
         Stato.uscitaAlle = nil
         // con Kodi su un altro dispositivo l'app deve restare aperta: lo schermo non si spegne da solo
         UIApplication.shared.isIdleTimerDisabled = true
         Ipv4Proxy.unico.avvia()
         Server.unico.avvia()
+        // va chiesto prima di uscire: dopo, iOS potrebbe aver gia sospeso l'app
+        chiediAttesa()
     }
 
     /// iOS sospende l'app poco dopo il passaggio a Kodi: si chiede il tempo in piu che concede,
@@ -35,8 +36,22 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidEnterBackground(_ scene: UIScene) {
         Stato.attiva = false
         Stato.uscitaAlle = Date()
-        Diario.scrivi("app in secondo piano")
-        chiudiAttesa()
+        chiediAttesa()
+        Diario.scrivi("app in secondo piano, iOS concede \(Int(min(UIApplication.shared.backgroundTimeRemaining, 999))) s")
+        battito()
+    }
+
+    /// Nel diario resta l'ultimo secondo in cui l'app era ancora attiva.
+    private func battito() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard !Stato.attiva else { return }
+            Diario.scrivi("ancora attiva dopo \(Stato.secondiDaUscita()) s")
+            self?.battito()
+        }
+    }
+
+    private func chiediAttesa() {
+        guard attesa == .invalid else { return }
         attesa = UIApplication.shared.beginBackgroundTask(withName: "cookie per Kodi") { [weak self] in
             Diario.scrivi("iOS sospende l'app dopo \(Stato.secondiDaUscita()) s")
             // una porta lasciata aperta da un'app sospesa farebbe aspettare Kodi a vuoto

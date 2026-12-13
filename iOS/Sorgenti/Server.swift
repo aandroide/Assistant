@@ -18,7 +18,15 @@ final class Server {
     }
 
     private func apri(tentativi: Int) {
-        ascolto?.cancel()
+        if let vecchio = ascolto {
+            // la porta torna libera solo quando il vecchio server ha finito di chiudersi
+            ascolto = nil
+            vecchio.stateUpdateHandler = { [weak self] s in
+                if case .cancelled = s { self?.apri(tentativi: tentativi) }
+            }
+            vecchio.cancel()
+            return
+        }
         let p = NWParameters.tcp
         p.allowLocalEndpointReuse = true
         guard let l = try? NWListener(using: p, on: NWEndpoint.Port(rawValue: PORTA)!) else {
@@ -31,6 +39,7 @@ final class Server {
                 Diario.scrivi("server: \(e)")
                 l?.cancel()
                 guard let self = self, tentativi > 1, self.ascolto === l else { return }
+                self.ascolto = nil
                 self.coda.asyncAfter(deadline: .now() + 1) { self.apri(tentativi: tentativi - 1) }
             }
         }

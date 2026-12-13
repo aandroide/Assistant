@@ -140,18 +140,37 @@ while len(valori) == prima and time.time() < fine:
     time.sleep(0.5)
 time.sleep(5)
 foto("3_verificato")
+uscita = time.time()
 simctl("launch", "booted", "com.apple.Preferences")
-time.sleep(4)
-foto("4_altra_app")
+print("      passaggio all'altra app in %.1f s" % (time.time() - uscita), flush=True)
 try:
-    stato = chiedi("/ping", 5)
-    r = chiedi(richiesta(), 20)
+    stato = None
+    while stato is None or stato.get("active"):
+        try:
+            stato = chiedi("/ping", 3)
+        except Exception as e:
+            print("      dopo %.1f s: %s" % (time.time() - uscita, e), flush=True)
+            if time.time() - uscita > 40:
+                raise
+        time.sleep(0.5)
+    r = chiedi(richiesta(), 10)
+    print("      cookie ricevuti dopo %.1f s" % (time.time() - uscita), flush=True)
     c = {x["name"]: x["value"] for x in r.get("cookies", [])}
     controlla("in secondo piano", stato.get("active") is False, stato)
     controlla("consegna il cookie gia pronto", valori and c.get("cf_clearance") == valori[-1]
               and len(valori) == prima + 1, r.get("error", ""))
+    ultimo = time.time()
+    while time.time() - ultimo < 12 and time.time() - uscita < 90:
+        try:
+            chiedi("/ping", 2)
+            ultimo = time.time()
+        except Exception:
+            pass
+        time.sleep(1)
+    print("      ultima risposta %.1f s dopo l'uscita" % (ultimo - uscita), flush=True)
 except Exception as e:
     controlla("risponde in secondo piano", False, e)
+foto("4_altra_app")
 
 print("4. Ritorno nell'app")
 simctl("launch", "booted", BUNDLE)
