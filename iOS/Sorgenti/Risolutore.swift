@@ -25,6 +25,29 @@ final class Risolutore: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         caricate += 1
+        Diario.scrivi("pagina caricata: \(Self.breve(webView.url)), titolo \"\(webView.title ?? "")\"")
+    }
+
+    /// Pagine e frame che il sito apre: serve a capire da quali host arrivano i video.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        Diario.scrivi("naviga (\(navigationAction.targetFrame?.isMainFrame == false ? "frame" : "pagina")): "
+            + Self.breve(navigationAction.request.url))
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if let r = navigationResponse.response as? HTTPURLResponse {
+            Diario.scrivi("risposta \(r.statusCode) da \(Self.breve(r.url)), \(r.mimeType ?? "?")")
+        }
+        decisionHandler(.allow)
+    }
+
+    /// Solo dominio e percorso: gli indirizzi completi possono contenere codici personali.
+    nonisolated static func breve(_ u: URL?) -> String {
+        guard let u = u else { return "-" }
+        return "\(u.host ?? "?")\(String(u.path.prefix(60)))"
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -106,6 +129,9 @@ final class Risolutore: NSObject, WKNavigationDelegate {
             "htmlSources": [["url": fine.absoluteString, "source": html]],
             "urls": [fine.absoluteString]
         ]
+        Diario.scrivi("\(sito): dati per Kodi, pagina \(Self.breve(fine)), html \(html.count) caratteri, "
+            + "cookie [\(cookie.map { "\($0.name)@\(Self.nudo($0.domain))" }.joined(separator: ", "))], "
+            + "user-agent \(agente)")
         let trovato = cookie.contains { $0.name == nome }
         let durata = Int(Date().timeIntervalSince(inizio))
         let esito = superata ? (trovato ? "superata" : "si apre senza verifica") : "non superata"

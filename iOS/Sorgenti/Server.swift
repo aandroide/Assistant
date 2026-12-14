@@ -66,6 +66,9 @@ final class Server {
                     self.invia(c, 400, Self.json(["error": "bad request"]))
                     return
                 }
+                let agente = testa.components(separatedBy: "\r\n")
+                    .first { $0.lowercased().hasPrefix("user-agent:") } ?? "senza user-agent"
+                Self.registra(parti[1], da: c.endpoint, agente: agente)
                 self.rispondi(c, parti[1])
             } else if finita || errore != nil || tutto.count > 65536 {
                 c.cancel()
@@ -75,7 +78,24 @@ final class Server {
         }
     }
 
+    /// Nel diario va cosa chiede Kodi, senza i valori che potrebbero essere segreti.
+    private static func registra(_ richiesta: String, da: NWEndpoint, agente: String) {
+        guard let u = URLComponents(string: richiesta) else { return }
+        var p: [String: String] = [:]
+        for q in u.queryItems ?? [] { p[q.name] = q.value }
+        var riga = "Kodi chiede \(u.path) da \(da), app \(Stato.attiva ? "aperta" : "in secondo piano"), \(agente)"
+        if u.path == "/getSourceByPageFinished" {
+            if let s = b64(p["url"]), let url = URL(string: s) {
+                riga += "; sito \(url.host ?? "?")\(url.path)"
+            }
+            riga += "; tempo \(p["time"] ?? "-") ms; cookie atteso \(b64(p["returnWhenCookieNameFound"]) ?? "-")"
+            riga += "; parametri \(p.keys.sorted().joined(separator: ","))"
+        }
+        Diario.scrivi(riga)
+    }
+
     private func invia(_ c: NWConnection, _ codice: Int, _ b: Data) {
+        Diario.scrivi("risposta a Kodi: \(codice), \(b.count) byte")
         let testa = "HTTP/1.1 \(codice) \(codice == 200 ? "OK" : "Error")\r\n"
             + "Content-Type: application/json; charset=utf-8\r\nContent-Length: \(b.count)\r\nConnection: close\r\n\r\n"
         c.send(content: Data(testa.utf8) + b, completion: .contentProcessed { _ in c.cancel() })

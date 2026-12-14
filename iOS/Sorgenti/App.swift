@@ -157,7 +157,7 @@ enum Diario {
             let f = DateFormatter()
             f.dateFormat = "HH:mm:ss"
             righe.append("\(f.string(from: quando)) \(testo)")
-            if righe.count > 300 { righe.removeFirst() }
+            if righe.count > 800 { righe.removeFirst() }
         }
     }
 
