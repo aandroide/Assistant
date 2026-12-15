@@ -7,6 +7,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
     private let stato = UILabel()
     private let indirizzo = UILabel()
     private let interruttore = UISwitch()
+    private let interruttore2 = UISwitch()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -58,6 +59,17 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         rigaSfondo.spacing = 12
         rigaSfondo.alignment = .center
 
+        let etichetta2 = UILabel()
+        etichetta2.text = "Audio anche nella pagina di verifica (prova 2)"
+        etichetta2.textColor = .white
+        etichetta2.font = .systemFont(ofSize: 15)
+        etichetta2.numberOfLines = 0
+        interruttore2.isOn = Sfondo.vocePagina
+        interruttore2.addTarget(self, action: #selector(cambiaPagina), for: .valueChanged)
+        let rigaPagina = UIStackView(arrangedSubviews: [etichetta2, interruttore2])
+        rigaPagina.spacing = 12
+        rigaPagina.alignment = .center
+
         let web = Risolutore.unico.web
         web.overrideUserInterfaceStyle = .light  // i siti senza colori propri restano leggibili
         web.layer.cornerRadius = 8
@@ -69,7 +81,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         sopra.distribution = .equalSpacing
         let riga = UIStackView(arrangedSubviews: [campo, pulsante])
         riga.spacing = 12
-        let tutto = UIStackView(arrangedSubviews: [sopra, riga, rigaSfondo, stato, web, indirizzo])
+        let tutto = UIStackView(arrangedSubviews: [sopra, riga, rigaSfondo, rigaPagina, stato, web, indirizzo])
         tutto.axis = .vertical
         tutto.spacing = 12
         tutto.translatesAutoresizingMaskIntoConstraints = false
@@ -101,6 +113,12 @@ final class Schermata: UIViewController, UITextFieldDelegate {
             stato.text = "Audio muto acceso: l'app dovrebbe restare attiva anche con Kodi in primo piano. "
                 + "Consuma piu batteria."
         }
+    }
+
+    @objc private func cambiaPagina() {
+        Sfondo.vocePagina = interruttore2.isOn
+        Risolutore.unico.applicaAudioPagina()
+        Diario.scrivi("audio nella pagina \(interruttore2.isOn ? "acceso" : "spento")")
     }
 
     @objc private func aggiornaIndirizzo() {

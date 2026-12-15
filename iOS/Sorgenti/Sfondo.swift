@@ -16,6 +16,20 @@ enum Sfondo {
         set { UserDefaults.standard.set(newValue, forKey: chiave) }
     }
 
+    /// Seconda prova: audio quasi inaudibile dentro la pagina di verifica, perche WebKit non
+    /// la sospenda in secondo piano. Spenta finche non la si accende.
+    static var vocePagina: Bool {
+        get { UserDefaults.standard.bool(forKey: "audioPagina") }
+        set { UserDefaults.standard.set(newValue, forKey: "audioPagina") }
+    }
+
+    static let scriptPagina = """
+    (function(){try{var C=window.AudioContext||window.webkitAudioContext;if(!C||window.__s4me)return;
+    var c=new C();window.__s4me=c;var o=c.createOscillator();var g=c.createGain();
+    g.gain.value=0.0005;o.frequency.value=20;o.connect(g);g.connect(c.destination);o.start();
+    var r=function(){if(c.state!=='running')c.resume();};setInterval(r,1000);r();}catch(e){}})();
+    """
+
     /// Vero solo se l'audio muto sta davvero girando: letto anche dal server
     static var acceso: Bool {
         blocco.lock()

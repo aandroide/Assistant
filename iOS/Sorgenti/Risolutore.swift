@@ -18,7 +18,10 @@ final class Risolutore: NSObject, WKNavigationDelegate {
     private var errore = ""
 
     private override init() {
-        web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let conf = WKWebViewConfiguration()
+        // senza questo l'audio della prova nella pagina non parte da solo
+        conf.mediaTypesRequiringUserActionForPlayback = []
+        web = WKWebView(frame: .zero, configuration: conf)
         super.init()
         web.navigationDelegate = self
     }
@@ -60,6 +63,16 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         webView.reload()
     }
 
+    /// Aggiunge o toglie l'audio nella pagina: vale dalla prossima pagina caricata
+    func applicaAudioPagina() {
+        let u = web.configuration.userContentController
+        u.removeAllUserScripts()
+        if Sfondo.vocePagina {
+            u.addUserScript(WKUserScript(source: Sfondo.scriptPagina, injectionTime: .atDocumentStart,
+                                         forMainFrameOnly: false))
+        }
+    }
+
     // MARK: verifica
 
     func risolvi(_ url: URL, secondi: Double, cookie nome: String?, daKodi: Bool) async -> [String: Any] {
@@ -78,6 +91,8 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         if #available(iOS 17.0, *) {
             web.configuration.websiteDataStore.proxyConfigurations = Ipv4Proxy.unico.configurazioni()
         }
+        applicaAudioPagina()
+        Diario.scrivi("audio nella pagina: \(Sfondo.vocePagina ? "acceso" : "spento")")
         let prima = caricate
         errore = ""
         web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
@@ -112,6 +127,10 @@ final class Risolutore: NSObject, WKNavigationDelegate {
             if !errore.isEmpty { break }
         }
 
+        if Sfondo.vocePagina {
+            Diario.scrivi("audio nella pagina, stato: "
+                + (await js("window.__s4me ? window.__s4me.state : 'assente'")))
+        }
         let fine = web.url ?? url
         let html = await js("document.documentElement.outerHTML")
         let agente = await js("navigator.userAgent")
