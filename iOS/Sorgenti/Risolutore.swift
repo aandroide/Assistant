@@ -71,6 +71,15 @@ final class Risolutore: NSObject, WKNavigationDelegate {
             u.addUserScript(WKUserScript(source: Sfondo.scriptPagina, injectionTime: .atDocumentStart,
                                          forMainFrameOnly: false))
         }
+        if Sfondo.paginaVisibile {
+            u.addUserScript(WKUserScript(source: Sfondo.scriptVisibile, injectionTime: .atDocumentStart,
+                                         forMainFrameOnly: false))
+        }
+    }
+
+    /// Come la pagina vede se stessa: serve a capire perche la verifica aspetta in secondo piano
+    private func statoPagina() async -> String {
+        await js("document.visibilityState + ', hidden=' + document.hidden + ', focus=' + document.hasFocus()")
     }
 
     // MARK: verifica
@@ -92,7 +101,8 @@ final class Risolutore: NSObject, WKNavigationDelegate {
             web.configuration.websiteDataStore.proxyConfigurations = Ipv4Proxy.unico.configurazioni()
         }
         applicaAudioPagina()
-        Diario.scrivi("audio nella pagina: \(Sfondo.vocePagina ? "acceso" : "spento")")
+        Diario.scrivi("audio nella pagina: \(Sfondo.vocePagina ? "acceso" : "spento"), "
+            + "pagina sempre visibile: \(Sfondo.paginaVisibile ? "acceso" : "spento")")
         let prima = caricate
         errore = ""
         web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
@@ -100,6 +110,7 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         let inizio = Date()
         var cookieAlle: Date?
         var superata = false
+        var controlli = 0
         while Date().timeIntervalSince(inizio) < secondi {
             await Self.dormi(0.3)
             let pagina = caricate > prima && !web.isLoading
@@ -121,10 +132,17 @@ final class Risolutore: NSObject, WKNavigationDelegate {
                 }
                 if Stato.serveTocco.isEmpty, Date().timeIntervalSince(inizio) > Self.dopoServeTocco {
                     Stato.serveTocco = url.host ?? sito
-                    Diario.scrivi("\(sito): la verifica aspetta un tocco")
+                    let vista = await statoPagina()
+                    Diario.scrivi("\(sito): la verifica aspetta un tocco, la pagina vede: \(vista)")
                 }
             }
             if !errore.isEmpty { break }
+            // ogni 10 s nel diario come si vede la pagina, finche la verifica non e finita
+            if Int(Date().timeIntervalSince(inizio)) / 10 > controlli {
+                controlli = Int(Date().timeIntervalSince(inizio)) / 10
+                let vista = await statoPagina()
+                Diario.scrivi("\(sito): in attesa, la pagina vede: \(vista), titolo \"\(web.title ?? "")\"")
+            }
         }
 
         if Sfondo.vocePagina {

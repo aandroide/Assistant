@@ -8,6 +8,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
     private let indirizzo = UILabel()
     private let interruttore = UISwitch()
     private let interruttore2 = UISwitch()
+    private let interruttore3 = UISwitch()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -70,6 +71,17 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         rigaPagina.spacing = 12
         rigaPagina.alignment = .center
 
+        let etichetta3 = UILabel()
+        etichetta3.text = "Pagina sempre visibile (prova 3)"
+        etichetta3.textColor = .white
+        etichetta3.font = .systemFont(ofSize: 15)
+        etichetta3.numberOfLines = 0
+        interruttore3.isOn = Sfondo.paginaVisibile
+        interruttore3.addTarget(self, action: #selector(cambiaVisibile), for: .valueChanged)
+        let rigaVisibile = UIStackView(arrangedSubviews: [etichetta3, interruttore3])
+        rigaVisibile.spacing = 12
+        rigaVisibile.alignment = .center
+
         let web = Risolutore.unico.web
         web.overrideUserInterfaceStyle = .light  // i siti senza colori propri restano leggibili
         web.layer.cornerRadius = 8
@@ -81,7 +93,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         sopra.distribution = .equalSpacing
         let riga = UIStackView(arrangedSubviews: [campo, pulsante])
         riga.spacing = 12
-        let tutto = UIStackView(arrangedSubviews: [sopra, riga, rigaSfondo, rigaPagina, stato, web, indirizzo])
+        let tutto = UIStackView(arrangedSubviews: [sopra, riga, rigaSfondo, rigaPagina, rigaVisibile, stato, web, indirizzo])
         tutto.axis = .vertical
         tutto.spacing = 12
         tutto.translatesAutoresizingMaskIntoConstraints = false
@@ -113,6 +125,12 @@ final class Schermata: UIViewController, UITextFieldDelegate {
             stato.text = "Audio muto acceso: l'app dovrebbe restare attiva anche con Kodi in primo piano. "
                 + "Consuma piu batteria."
         }
+    }
+
+    @objc private func cambiaVisibile() {
+        Sfondo.paginaVisibile = interruttore3.isOn
+        Risolutore.unico.applicaAudioPagina()
+        Diario.scrivi("pagina sempre visibile \(interruttore3.isOn ? "acceso" : "spento")")
     }
 
     @objc private func cambiaPagina() {
