@@ -118,7 +118,7 @@ final class Server {
         case "/ping":
             // senza versionCode: S4Me propone gli aggiornamenti solo per l'app Android
             ok(["assistantVersion": VERSIONE, "wvbVersion": "WebKit", "busy": Stato.occupato,
-                "needClick": Stato.serveTocco, "active": Stato.attiva])
+                "needClick": Stato.serveTocco, "active": Stato.attiva || Sfondo.acceso])
         case "/getSourceByPageFinished":
             guard let s = Self.b64(p["url"]), let url = URL(string: s), url.host != nil,
                   ["http", "https"].contains(url.scheme ?? "") else {
@@ -132,7 +132,7 @@ final class Server {
                 invia(c, 200, pronto)
                 return
             }
-            guard Stato.attiva else {
+            guard Stato.attiva || Sfondo.acceso else {
                 // in secondo piano iOS ferma il browser: la verifica non potrebbe andare avanti
                 Diario.scrivi("\(sito): chiesto da Kodi con l'app in secondo piano")
                 ok(["error": "Apri S4Me Assistant e verifica \(sito)"])

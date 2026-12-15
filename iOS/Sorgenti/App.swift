@@ -27,6 +27,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         UIApplication.shared.isIdleTimerDisabled = true
         Ipv4Proxy.unico.avvia()
         Server.unico.avvia()
+        Sfondo.applica()
         // va chiesto prima di uscire: dopo, iOS potrebbe aver gia sospeso l'app
         chiediAttesa()
     }
@@ -53,6 +54,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func chiediAttesa() {
         guard attesa == .invalid else { return }
         attesa = UIApplication.shared.beginBackgroundTask(withName: "cookie per Kodi") { [weak self] in
+            // con l'audio muto acceso l'app non viene sospesa: porte e server restano aperti
+            if Sfondo.acceso {
+                Diario.scrivi("tempo concesso finito, ma l'audio muto tiene attiva l'app")
+                self?.chiudiAttesa()
+                return
+            }
             Diario.scrivi("iOS sospende l'app dopo \(Stato.secondiDaUscita()) s")
             // una porta lasciata aperta da un'app sospesa farebbe aspettare Kodi a vuoto
             Server.unico.ferma()
@@ -129,7 +136,7 @@ enum Pronti {
     /// Con l'app aperta vale una volta sola e solo se la verifica l'ha avviata l'utente: se Kodi richiede
     /// di nuovo lo stesso sito vuol dire che quei cookie non bastano piu.
     static func prendi(_ sito: String) -> Data? {
-        let attiva = Stato.attiva
+        let attiva = Stato.attiva || Sfondo.acceso
         blocco.lock()
         defer { blocco.unlock() }
         guard var p = voci[sito], Date().timeIntervalSince(p.quando) < valido,

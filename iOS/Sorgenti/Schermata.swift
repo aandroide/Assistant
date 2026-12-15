@@ -6,6 +6,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
     private let pulsante = UIButton(type: .system)
     private let stato = UILabel()
     private let indirizzo = UILabel()
+    private let interruttore = UISwitch()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -46,6 +47,17 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         indirizzo.textColor = .lightGray
         indirizzo.font = .systemFont(ofSize: 13)
 
+        let etichetta = UILabel()
+        etichetta.text = "Resta attiva in secondo piano (prova)"
+        etichetta.textColor = .white
+        etichetta.font = .systemFont(ofSize: 15)
+        etichetta.numberOfLines = 0
+        interruttore.isOn = Sfondo.voluto
+        interruttore.addTarget(self, action: #selector(cambiaSfondo), for: .valueChanged)
+        let rigaSfondo = UIStackView(arrangedSubviews: [etichetta, interruttore])
+        rigaSfondo.spacing = 12
+        rigaSfondo.alignment = .center
+
         let web = Risolutore.unico.web
         web.overrideUserInterfaceStyle = .light  // i siti senza colori propri restano leggibili
         web.layer.cornerRadius = 8
@@ -57,7 +69,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         sopra.distribution = .equalSpacing
         let riga = UIStackView(arrangedSubviews: [campo, pulsante])
         riga.spacing = 12
-        let tutto = UIStackView(arrangedSubviews: [sopra, riga, stato, web, indirizzo])
+        let tutto = UIStackView(arrangedSubviews: [sopra, riga, rigaSfondo, stato, web, indirizzo])
         tutto.axis = .vertical
         tutto.spacing = 12
         tutto.translatesAutoresizingMaskIntoConstraints = false
@@ -79,6 +91,15 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         if let s = UserDefaults.standard.string(forKey: "verifica"), !s.isEmpty {
             campo.text = s
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.verifica() }
+        }
+    }
+
+    @objc private func cambiaSfondo() {
+        Sfondo.voluto = interruttore.isOn
+        Sfondo.applica()
+        if interruttore.isOn {
+            stato.text = "Audio muto acceso: l'app dovrebbe restare attiva anche con Kodi in primo piano. "
+                + "Consuma piu batteria."
         }
     }
 
