@@ -7,6 +7,9 @@ enum Avvisi {
 
     /// La prima volta iOS chiede il permesso; le volte dopo non chiede piu
     static func chiedi() {
+        // nelle prove automatiche nessuno potrebbe rispondere all'avviso di sistema, che resterebbe
+        // davanti all'app e le impedirebbe di tornare attiva
+        if UserDefaults.standard.bool(forKey: "senzaNotifiche") { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { ok, errore in
             Diario.scrivi("notifiche " + (ok ? "consentite" : "non consentite")
                 + (errore.map { ": \($0.localizedDescription)" } ?? ""))

@@ -110,7 +110,7 @@ threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 9000), Sito).serve_for
 simctl("install", "booted", APP)
 
 print("1. Avvio")
-simctl("launch", "booted", BUNDLE)
+simctl("launch", "booted", BUNDLE, "-senzaNotifiche", "1")
 p = ping(60)
 controlla("l'app risponde", p, p)
 time.sleep(3)
@@ -134,7 +134,7 @@ foto("2_richiesta_da_kodi")
 print("3. Verifica avviata dall'utente, poi passaggio a un'altra app")
 simctl("terminate", "booted", BUNDLE, check=False)
 prima = len(valori)
-simctl("launch", "booted", BUNDLE, "-verifica", "http://" + SITO)
+simctl("launch", "booted", BUNDLE, "-senzaNotifiche", "1", "-verifica", "http://" + SITO)
 fine = time.time() + 40
 while len(valori) == prima and time.time() < fine:
     time.sleep(0.5)
@@ -173,7 +173,7 @@ except Exception as e:
 foto("4_altra_app")
 
 print("4. Ritorno nell'app")
-simctl("launch", "booted", BUNDLE)
+simctl("launch", "booted", BUNDLE, "-senzaNotifiche", "1")
 time.sleep(3)
 controlla("il server riparte", ping(20))
 controlla("pulizia dei cookie", chiedi("/clearCookies").get("ok"))
