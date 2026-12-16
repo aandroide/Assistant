@@ -119,7 +119,7 @@ final class Server {
         case "/ping":
             // senza versionCode: S4Me propone gli aggiornamenti solo per l'app Android
             ok(["assistantVersion": VERSIONE, "wvbVersion": "WebKit", "busy": Stato.occupato,
-                "needClick": Stato.serveTocco, "active": Stato.attiva || Sfondo.acceso])
+                "needClick": Stato.serveTocco, "active": Stato.attiva, "background": Sfondo.acceso])
         case "/getSourceByPageFinished":
             guard let s = Self.b64(p["url"]), let url = URL(string: s), url.host != nil,
                   ["http", "https"].contains(url.scheme ?? "") else {

@@ -152,6 +152,8 @@ try:
             print("      dopo %.1f s: %s" % (time.time() - uscita, e), flush=True)
             if time.time() - uscita > 40:
                 raise
+        if time.time() - uscita > 60:
+            raise Exception("l'app risulta ancora in primo piano dopo 60 s")
         time.sleep(0.5)
     r = chiedi(richiesta(), 10)
     print("      cookie ricevuti dopo %.1f s" % (time.time() - uscita), flush=True)
