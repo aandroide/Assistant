@@ -21,6 +21,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        Diario.scrivi("app in primo piano")
         Stato.attiva = true
         Stato.uscitaAlle = nil
         // con Kodi su un altro dispositivo l'app deve restare aperta: lo schermo non si spegne da solo
@@ -28,10 +29,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Ipv4Proxy.unico.avvia()
         Server.unico.avvia()
         Sfondo.applica()
-        Avvisi.chiedi()
         Avvisi.togli()
         // va chiesto prima di uscire: dopo, iOS potrebbe aver gia sospeso l'app
         chiediAttesa()
+        // il permesso per le notifiche mostra un avviso di sistema: dopo che server e audio sono partiti
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Avvisi.chiedi() }
     }
 
     /// iOS sospende l'app poco dopo il passaggio a Kodi: si chiede il tempo in piu che concede,

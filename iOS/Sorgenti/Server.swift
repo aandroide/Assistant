@@ -35,6 +35,7 @@ final class Server {
         }
         l.newConnectionHandler = { [weak self] c in self?.accogli(c) }
         l.stateUpdateHandler = { [weak self, weak l] s in
+            if case .ready = s { Diario.scrivi("server in ascolto sulla porta \(PORTA)") }
             if case .failed(let e) = s {
                 Diario.scrivi("server: \(e)")
                 l?.cancel()
