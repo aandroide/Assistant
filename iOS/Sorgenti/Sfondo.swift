@@ -10,9 +10,9 @@ enum Sfondo {
     private static var lettore: AVAudioPlayer?
     private static var osservatore: NSObjectProtocol?
 
-    /// Scelta dell'utente, spenta finche non la accende
+    /// Scelta dell'utente: accesa di default, si spegne dall'interruttore
     static var voluto: Bool {
-        get { UserDefaults.standard.bool(forKey: chiave) }
+        get { UserDefaults.standard.object(forKey: chiave) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: chiave) }
     }
 

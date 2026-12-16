@@ -14,10 +14,12 @@ Se Kodi è su un altro dispositivo si usa l'indirizzo mostrato in basso nell'app
 
 ## Restare attiva in secondo piano
 
-Di norma iOS sospende l'app dopo pochi secondi in secondo piano: Kodi non la trova più e mostra
-«app Assistant non trovata nel server selezionato». Per questo di solito va aperta prima della richiesta.
+iOS sospende di norma un'app dopo pochi secondi in secondo piano: Kodi non la trova più e mostra
+«app Assistant non trovata nel server selezionato». Per questo, con l'interruttore spento, l'app va aperta
+prima della richiesta. Con l'interruttore acceso basta averla aperta una volta: poi resta attiva.
+Se iOS la chiude comunque (memoria scarsa), va riaperta.
 
-L'interruttore **Resta attiva in secondo piano** (spento di default) evita il problema:
+L'interruttore **Resta attiva in secondo piano** (acceso di default, si può spegnere) evita il problema:
 - riproduce un audio muto, che non interrompe quello di Kodi, così iOS non sospende l'app;
 - fa vedere alla pagina di verifica "visibile" anche con l'app in secondo piano, altrimenti la verifica
   di Cloudflare aspetta di tornare in primo piano. Browser e cookie restano quelli veri del dispositivo.
