@@ -12,6 +12,21 @@ Non è ancora stata provata su un dispositivo vero.
 
 Se Kodi è su un altro dispositivo si usa l'indirizzo mostrato in basso nell'app, e l'app va lasciata aperta.
 
+## Restare attiva in secondo piano
+
+Di norma iOS sospende l'app dopo pochi secondi in secondo piano: Kodi non la trova più e mostra
+«app Assistant non trovata nel server selezionato». Per questo di solito va aperta prima della richiesta.
+
+L'interruttore **Resta attiva in secondo piano** (spento di default) evita il problema:
+- riproduce un audio muto, che non interrompe quello di Kodi, così iOS non sospende l'app;
+- fa vedere alla pagina di verifica "visibile" anche con l'app in secondo piano, altrimenti la verifica
+  di Cloudflare aspetta di tornare in primo piano. Browser e cookie restano quelli veri del dispositivo.
+
+Provato su iPhone con Toonitalia e 1337x: le verifiche automatiche si completano da sole in 10-25 secondi
+anche dopo mezz'ora in secondo piano, con Kodi sullo stesso dispositivo e su un altro.
+Limiti: consuma più batteria, compare il controllo multimediale, e una verifica con casella da spuntare
+richiede comunque di aprire l'app e toccare. Funziona solo con l'app installata a mano, non dall'App Store.
+
 Il pulsante **Diario** mostra cosa è successo e dopo quanti secondi Kodi ha preso i cookie. Non contiene i
 valori dei cookie.
 

@@ -16,19 +16,10 @@ enum Sfondo {
         set { UserDefaults.standard.set(newValue, forKey: chiave) }
     }
 
-    /// Seconda prova: audio quasi inaudibile dentro la pagina di verifica, perche WebKit non
-    /// la sospenda in secondo piano. Spenta finche non la si accende.
-    static var vocePagina: Bool {
-        get { UserDefaults.standard.bool(forKey: "audioPagina") }
-        set { UserDefaults.standard.set(newValue, forKey: "audioPagina") }
-    }
-
-    /// Terza prova: in secondo piano la pagina risulta nascosta e la verifica potrebbe aspettare
-    /// di essere visibile. Con questa la pagina vede "visibile" anche se l'app non lo e.
-    static var paginaVisibile: Bool {
-        get { UserDefaults.standard.bool(forKey: "paginaVisibile") }
-        set { UserDefaults.standard.set(newValue, forKey: "paginaVisibile") }
-    }
+    /// In secondo piano la pagina risulta nascosta e la verifica di Cloudflare aspetta di essere
+    /// visibile prima di andare avanti. Con l'interruttore acceso la pagina vede "visibile":
+    /// il browser, i cookie e la verifica restano quelli veri del dispositivo.
+    static var paginaVisibile: Bool { voluto }
 
     static let scriptVisibile = """
     (function(){try{
@@ -36,13 +27,6 @@ enum Sfondo {
     Object.defineProperty(document,'visibilityState',{configurable:true,get:function(){return 'visible';}});
     document.hasFocus=function(){return true;};
     }catch(e){}})();
-    """
-
-    static let scriptPagina = """
-    (function(){try{var C=window.AudioContext||window.webkitAudioContext;if(!C||window.__s4me)return;
-    var c=new C();window.__s4me=c;var o=c.createOscillator();var g=c.createGain();
-    g.gain.value=0.0005;o.frequency.value=20;o.connect(g);g.connect(c.destination);o.start();
-    var r=function(){if(c.state!=='running')c.resume();};setInterval(r,1000);r();}catch(e){}})();
     """
 
     /// Vero solo se l'audio muto sta davvero girando: letto anche dal server

@@ -46,7 +46,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func battito() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             guard !Stato.attiva else { return }
-            Diario.scrivi("ancora attiva dopo \(Stato.secondiDaUscita()) s")
+            // il diario tiene 800 righe: dopo il primo minuto basta una riga al minuto
+            let s = Stato.secondiDaUscita()
+            if s < 60 || s % 60 < 5 { Diario.scrivi("ancora attiva dopo \(s) s") }
             self?.battito()
         }
     }

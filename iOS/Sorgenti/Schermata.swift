@@ -7,8 +7,6 @@ final class Schermata: UIViewController, UITextFieldDelegate {
     private let stato = UILabel()
     private let indirizzo = UILabel()
     private let interruttore = UISwitch()
-    private let interruttore2 = UISwitch()
-    private let interruttore3 = UISwitch()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -50,7 +48,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         indirizzo.font = .systemFont(ofSize: 13)
 
         let etichetta = UILabel()
-        etichetta.text = "Resta attiva in secondo piano (prova)"
+        etichetta.text = "Resta attiva in secondo piano"
         etichetta.textColor = .white
         etichetta.font = .systemFont(ofSize: 15)
         etichetta.numberOfLines = 0
@@ -59,28 +57,6 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         let rigaSfondo = UIStackView(arrangedSubviews: [etichetta, interruttore])
         rigaSfondo.spacing = 12
         rigaSfondo.alignment = .center
-
-        let etichetta2 = UILabel()
-        etichetta2.text = "Audio anche nella pagina di verifica (prova 2)"
-        etichetta2.textColor = .white
-        etichetta2.font = .systemFont(ofSize: 15)
-        etichetta2.numberOfLines = 0
-        interruttore2.isOn = Sfondo.vocePagina
-        interruttore2.addTarget(self, action: #selector(cambiaPagina), for: .valueChanged)
-        let rigaPagina = UIStackView(arrangedSubviews: [etichetta2, interruttore2])
-        rigaPagina.spacing = 12
-        rigaPagina.alignment = .center
-
-        let etichetta3 = UILabel()
-        etichetta3.text = "Pagina sempre visibile (prova 3)"
-        etichetta3.textColor = .white
-        etichetta3.font = .systemFont(ofSize: 15)
-        etichetta3.numberOfLines = 0
-        interruttore3.isOn = Sfondo.paginaVisibile
-        interruttore3.addTarget(self, action: #selector(cambiaVisibile), for: .valueChanged)
-        let rigaVisibile = UIStackView(arrangedSubviews: [etichetta3, interruttore3])
-        rigaVisibile.spacing = 12
-        rigaVisibile.alignment = .center
 
         let web = Risolutore.unico.web
         web.overrideUserInterfaceStyle = .light  // i siti senza colori propri restano leggibili
@@ -93,7 +69,7 @@ final class Schermata: UIViewController, UITextFieldDelegate {
         sopra.distribution = .equalSpacing
         let riga = UIStackView(arrangedSubviews: [campo, pulsante])
         riga.spacing = 12
-        let tutto = UIStackView(arrangedSubviews: [sopra, riga, rigaSfondo, rigaPagina, rigaVisibile, stato, web, indirizzo])
+        let tutto = UIStackView(arrangedSubviews: [sopra, riga, rigaSfondo, stato, web, indirizzo])
         tutto.axis = .vertical
         tutto.spacing = 12
         tutto.translatesAutoresizingMaskIntoConstraints = false
@@ -121,22 +97,11 @@ final class Schermata: UIViewController, UITextFieldDelegate {
     @objc private func cambiaSfondo() {
         Sfondo.voluto = interruttore.isOn
         Sfondo.applica()
+        Risolutore.unico.applicaScript()
         if interruttore.isOn {
-            stato.text = "Audio muto acceso: l'app dovrebbe restare attiva anche con Kodi in primo piano. "
-                + "Consuma piu batteria."
+            stato.text = "Acceso: l'app resta attiva anche con Kodi in primo piano e le verifiche "
+                + "automatiche si completano da sole. Consuma piu batteria."
         }
-    }
-
-    @objc private func cambiaVisibile() {
-        Sfondo.paginaVisibile = interruttore3.isOn
-        Risolutore.unico.applicaAudioPagina()
-        Diario.scrivi("pagina sempre visibile \(interruttore3.isOn ? "acceso" : "spento")")
-    }
-
-    @objc private func cambiaPagina() {
-        Sfondo.vocePagina = interruttore2.isOn
-        Risolutore.unico.applicaAudioPagina()
-        Diario.scrivi("audio nella pagina \(interruttore2.isOn ? "acceso" : "spento")")
     }
 
     @objc private func aggiornaIndirizzo() {

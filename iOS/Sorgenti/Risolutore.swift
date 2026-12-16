@@ -11,6 +11,8 @@ final class Risolutore: NSObject, WKNavigationDelegate {
     private static let attesaPagina: TimeInterval = 3
     /// Verifica ancora ferma dopo questo tempo: probabilmente aspetta un tocco
     private static let dopoServeTocco: TimeInterval = 6
+    /// In secondo piano la verifica automatica impiega anche 20 s: non e ancora un tocco richiesto
+    private static let dopoServeToccoSfondo: TimeInterval = 30
 
     let web: WKWebView
     var avviso: (String) -> Void = { _ in }
@@ -18,10 +20,7 @@ final class Risolutore: NSObject, WKNavigationDelegate {
     private var errore = ""
 
     private override init() {
-        let conf = WKWebViewConfiguration()
-        // senza questo l'audio della prova nella pagina non parte da solo
-        conf.mediaTypesRequiringUserActionForPlayback = []
-        web = WKWebView(frame: .zero, configuration: conf)
+        web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         super.init()
         web.navigationDelegate = self
     }
@@ -63,14 +62,10 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         webView.reload()
     }
 
-    /// Aggiunge o toglie l'audio nella pagina: vale dalla prossima pagina caricata
-    func applicaAudioPagina() {
+    /// Aggiunge o toglie lo script della pagina sempre visibile: vale dalla prossima pagina caricata
+    func applicaScript() {
         let u = web.configuration.userContentController
         u.removeAllUserScripts()
-        if Sfondo.vocePagina {
-            u.addUserScript(WKUserScript(source: Sfondo.scriptPagina, injectionTime: .atDocumentStart,
-                                         forMainFrameOnly: false))
-        }
         if Sfondo.paginaVisibile {
             u.addUserScript(WKUserScript(source: Sfondo.scriptVisibile, injectionTime: .atDocumentStart,
                                          forMainFrameOnly: false))
@@ -100,9 +95,8 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         if #available(iOS 17.0, *) {
             web.configuration.websiteDataStore.proxyConfigurations = Ipv4Proxy.unico.configurazioni()
         }
-        applicaAudioPagina()
-        Diario.scrivi("audio nella pagina: \(Sfondo.vocePagina ? "acceso" : "spento"), "
-            + "pagina sempre visibile: \(Sfondo.paginaVisibile ? "acceso" : "spento")")
+        applicaScript()
+        Diario.scrivi("secondo piano: \(Sfondo.voluto ? "acceso" : "spento")")
         let prima = caricate
         errore = ""
         web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
@@ -130,7 +124,7 @@ final class Risolutore: NSObject, WKNavigationDelegate {
                     superata = true
                     break
                 }
-                if Stato.serveTocco.isEmpty, Date().timeIntervalSince(inizio) > Self.dopoServeTocco {
+                if Stato.serveTocco.isEmpty, Date().timeIntervalSince(inizio) > (Stato.attiva ? Self.dopoServeTocco : Self.dopoServeToccoSfondo) {
                     Stato.serveTocco = url.host ?? sito
                     let vista = await statoPagina()
                     Diario.scrivi("\(sito): la verifica aspetta un tocco, la pagina vede: \(vista)")
@@ -145,10 +139,6 @@ final class Risolutore: NSObject, WKNavigationDelegate {
             }
         }
 
-        if Sfondo.vocePagina {
-            Diario.scrivi("audio nella pagina, stato: "
-                + (await js("window.__s4me ? window.__s4me.state : 'assente'")))
-        }
         let fine = web.url ?? url
         let html = await js("document.documentElement.outerHTML")
         let agente = await js("navigator.userAgent")
