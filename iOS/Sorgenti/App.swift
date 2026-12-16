@@ -28,6 +28,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Ipv4Proxy.unico.avvia()
         Server.unico.avvia()
         Sfondo.applica()
+        Avvisi.chiedi()
+        Avvisi.togli()
         // va chiesto prima di uscire: dopo, iOS potrebbe aver gia sospeso l'app
         chiediAttesa()
     }

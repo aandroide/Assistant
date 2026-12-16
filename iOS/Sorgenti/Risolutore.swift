@@ -85,6 +85,7 @@ final class Risolutore: NSObject, WKNavigationDelegate {
         defer {
             Stato.occupato = false
             Stato.serveTocco = ""
+            Avvisi.togli()
         }
         let sito = Self.nudo(url.host)
         Diario.scrivi("\(sito): verifica avviata" + (daKodi ? " da Kodi" : ""))
@@ -128,6 +129,7 @@ final class Risolutore: NSObject, WKNavigationDelegate {
                     Stato.serveTocco = url.host ?? sito
                     let vista = await statoPagina()
                     Diario.scrivi("\(sito): la verifica aspetta un tocco, la pagina vede: \(vista)")
+                    if !Stato.attiva { Avvisi.tocco(sito) }
                 }
             }
             if !errore.isEmpty { break }
