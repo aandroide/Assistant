@@ -11,8 +11,8 @@ final class Risolutore: NSObject, WKNavigationDelegate {
     private static let attesaPagina: TimeInterval = 3
     /// Verifica ancora ferma dopo questo tempo: probabilmente aspetta un tocco
     private static let dopoServeTocco: TimeInterval = 6
-    /// In secondo piano la verifica automatica impiega anche 20 s: non e ancora un tocco richiesto
-    private static let dopoServeToccoSfondo: TimeInterval = 30
+    /// In secondo piano la verifica automatica puo impiegare anche 55 s: non e ancora un tocco richiesto
+    private static let dopoServeToccoSfondo: TimeInterval = 60
 
     let web: WKWebView
     var avviso: (String) -> Void = { _ in }
@@ -74,7 +74,16 @@ final class Risolutore: NSObject, WKNavigationDelegate {
 
     /// Come la pagina vede se stessa: serve a capire perche la verifica aspetta in secondo piano
     private func statoPagina() async -> String {
-        await js("document.visibilityState + ', hidden=' + document.hidden + ', focus=' + document.hasFocus()")
+        await js("document.visibilityState + ', hidden=' + document.hidden + ', focus=' + document.hasFocus()"
+            + " + ', riquadro verifica: ' + (function(){var f=document.querySelector("
+            + "'iframe[src*=\"challenges.cloudflare.com\"]');if(!f)return 'nessuno';"
+            + "var r=f.getBoundingClientRect();return Math.round(r.width)+'x'+Math.round(r.height);})()")
+    }
+
+    /// In secondo piano la pagina puo restare ferma: si rimandano gli eventi che riceverebbe tornando davanti
+    private func sollecitaPagina() async {
+        _ = await js("document.dispatchEvent(new Event('visibilitychange'));"
+            + "window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('resize'));'ok'")
     }
 
     // MARK: verifica
@@ -137,7 +146,10 @@ final class Risolutore: NSObject, WKNavigationDelegate {
             if Int(Date().timeIntervalSince(inizio)) / 10 > controlli {
                 controlli = Int(Date().timeIntervalSince(inizio)) / 10
                 let vista = await statoPagina()
-                Diario.scrivi("\(sito): in attesa, la pagina vede: \(vista), titolo \"\(web.title ?? "")\"")
+                let sollecitata = !Stato.attiva && Sfondo.paginaVisibile
+                if sollecitata { await sollecitaPagina() }
+                Diario.scrivi("\(sito): in attesa, la pagina vede: \(vista), titolo \"\(web.title ?? "")\""
+                    + (sollecitata ? ", sollecitata" : ""))
             }
         }
 
