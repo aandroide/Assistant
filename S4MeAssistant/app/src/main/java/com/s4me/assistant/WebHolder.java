@@ -36,6 +36,32 @@ public class WebHolder {
     public static volatile String defaultUserAgent = "";
 
     public static volatile boolean ipv4Only = false;
+    /** Aperto quando la WebView passa davvero dal proxy locale (l'attivazione non e immediata) */
+    private static final java.util.concurrent.CountDownLatch proxyReady =
+            new java.util.concurrent.CountDownLatch(1);
+
+    /**
+     * Aspetta che il proxy locale sia attivo. Senza, la prima pagina dopo l'avvio userebbe il DNS
+     * del dispositivo e un sito bloccato dal provider darebbe errore. Non dal thread principale.
+     */
+    public static void waitProxy(long maxMs) {
+        long t0 = System.currentTimeMillis();
+        try {
+            if (!proxyReady.await(maxMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                trace("proxy non ancora attivo dopo " + maxMs + "ms");
+                return;
+            }
+        } catch (InterruptedException ignored) {
+            return;
+        }
+        long took = System.currentTimeMillis() - t0;
+        if (took > 5) trace("proxy attivo dopo " + took + "ms");
+    }
+
+    /** Errore di rete o di certificato della pagina principale ("" se nessuno) */
+    public static volatile String loadError = "";
+    /** Sito dell'ultima pagina principale richiesta */
+    private static volatile String mainHost = "";
 
     /** Durante una risoluzione le immagini del sito non si scaricano (la verifica non le usa). */
     public static volatile boolean skipImages = false;
@@ -171,8 +197,11 @@ public class WebHolder {
     /** Fa passare tutto il traffico della WebView dal proxy locale che usa solo IPv4. */
     private static void forceIpv4() {
         try {
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return;
-            if (!Ipv4Proxy.start()) return;
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) || !Ipv4Proxy.start()) {
+                // niente proxy su questo dispositivo: nessuno deve aspettarlo
+                proxyReady.countDown();
+                return;
+            }
             ProxyConfig cfg = new ProxyConfig.Builder()
                     .addProxyRule("127.0.0.1:" + Ipv4Proxy.port())
                     .build();
@@ -185,10 +214,12 @@ public class WebHolder {
                 @Override
                 public void run() {
                     ipv4Only = true;
+                    proxyReady.countDown();
                 }
             });
         } catch (Throwable t) {
             android.util.Log.e("S4MeWeb", "proxy IPv4: " + t);
+            proxyReady.countDown();
         }
     }
 
@@ -236,6 +267,7 @@ public class WebHolder {
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
                     lastRequestAt = System.currentTimeMillis();
+                    if (request != null && request.isForMainFrame()) mainHost = request.getUrl().getHost();
                     if (traceStart != 0 && request != null) {
                         android.net.Uri u = request.getUrl();
                         String p = u.getPath() == null ? "" : u.getPath();
@@ -251,6 +283,26 @@ public class WebHolder {
                                 null, new java.io.ByteArrayInputStream(new byte[0]));
                     }
                     return null;
+                }
+
+                @Override
+                public void onReceivedError(WebView v, WebResourceRequest request,
+                                            android.webkit.WebResourceError error) {
+                    if (request == null || !request.isForMainFrame()) return;
+                    loadError = "errore " + error.getErrorCode() + " " + error.getDescription();
+                    trace("pagina non caricata: " + loadError);
+                }
+
+                /** Certificato non valido: la pagina non si apre, come senza questo metodo. */
+                @Override
+                public void onReceivedSslError(WebView v, android.webkit.SslErrorHandler handler,
+                                               android.net.http.SslError error) {
+                    handler.cancel();
+                    String bad = error == null ? null : error.getUrl();
+                    // solo la pagina principale: un certificato sbagliato di una risorsa non conta
+                    if (bad == null || !base(android.net.Uri.parse(bad).getHost()).equals(base(mainHost))) return;
+                    loadError = "certificato non valido";
+                    trace("pagina non caricata: " + loadError);
                 }
 
                 @Override

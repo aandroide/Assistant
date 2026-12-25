@@ -2,6 +2,11 @@
 
 Modifiche di S4Me Assistant, dalla versione più recente.
 
+## 1.0.14
+
+- Prima verifica dopo l'avvio: l'app aspetta che il suo DNS cifrato sia attivo prima di aprire il sito. Prima la prima pagina passava ancora dal DNS del dispositivo e un sito bloccato dal provider, come 1337x.to, non si apriva.
+- Se un sito non si apre (errore di rete o di certificato) l'app lo dice subito a S4Me, invece di aspettare 45 secondi una verifica che non può arrivare.
+
 ## 1.0.13
 
 - Aggiornamento chiesto da S4Me prima della ricerca globale: l'app si apre con la finestra "Nuova versione" e le novità, invece di installare subito. Con Installa si aggiorna; con Dopo, o con Indietro, l'app torna dietro e S4Me fa partire subito la ricerca.

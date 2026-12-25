@@ -48,6 +48,8 @@ public class Solver {
     private static final long STALLED_MS = 45000;
     /** Oltre questo tempo si rinuncia comunque */
     private static final long GIVE_UP_MAX_MS = 75000;
+    /** Attesa massima del proxy locale prima di caricare la prima pagina */
+    private static final long PROXY_WAIT_MS = 4000;
     /** Con il cookie gia arrivato, attesa massima della pagina vera prima di rispondere */
     private static final long PAGE_GRACE_MS = 3000;
     /** Richieste in corso o in fila: finche ce ne sono l'app resta davanti */
@@ -230,6 +232,15 @@ public class Solver {
                 WebHolder.traceStart = System.currentTimeMillis();
                 WebHolder.trace("inizio " + url + " in fila " + queued.get());
 
+                // la WebView si crea qui: al primo avvio il proxy locale (DNS cifrato) non e pronto subito
+                onMain(new Runnable() {
+                    @Override
+                    public void run() {
+                        WebHolder.get(app);
+                    }
+                });
+                WebHolder.waitProxy(PROXY_WAIT_MS);
+
                 onMain(new Runnable() {
                     @Override
                     public void run() {
@@ -264,6 +275,7 @@ public class Solver {
                         }
                         w.setVisibility(android.view.View.VISIBLE);
                         before[0] = WebHolder.finishedCount;
+                        WebHolder.loadError = "";
                         Map<String, String> h = headers(headersJson);
                         if (h.isEmpty()) w.loadUrl(url);
                         else w.loadUrl(url, h);
@@ -335,6 +347,11 @@ public class Solver {
                             break;
                         }
                         continue;
+                    }
+                    if (WebHolder.loadError.length() > 0) {
+                        // il sito non si e aperto: inutile aspettare una verifica che non puo arrivare
+                        WebHolder.trace("rinuncio: " + WebHolder.loadError);
+                        break;
                     }
                     // senza il cookie atteso non si chiede nulla alla pagina: mentre calcola la verifica
                     // risponde dopo secondi e il controllo resterebbe fermo
@@ -426,6 +443,7 @@ public class Solver {
                 out.put("url", finalUrl);
                 out.put("title", title);
                 out.put("solved", solved);
+                if (!solved && WebHolder.loadError.length() > 0) out.put("loadError", WebHolder.loadError);
                 out.put("blocked", !solved && isChallenge(title));
                 out.put("cookiesList", ck);
                 out.put("cookies", cookiesToArray(ck));
